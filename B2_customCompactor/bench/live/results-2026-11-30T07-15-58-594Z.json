@@ -1,0 +1,24 @@
+[
+  {
+    "arm": "on",
+    "id": "needle-head",
+    "category": "long-context-fact-recall",
+    "note": "Marker near the head of a 40KB read: inside the kept head window.",
+    "success": true,
+    "missing": [],
+    "commandOk": true,
+    "exitCode": 0,
+    "elapsedMs": 5611,
+    "tokens": {
+      "input": 14363,
+      "output": 51,
+      "cacheRead": 12672,
+      "cacheWrite": 0,
+      "assistantMessages": 2,
+      "compactionEvents": 0,
+      "prompt": 27035
+    },
+    "answer": "ANSWER: HC-8841-QM",
+    "sessionCount": 1
+  }
+]

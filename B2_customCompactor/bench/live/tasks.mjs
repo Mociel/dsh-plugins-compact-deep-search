@@ -1,20 +1,28 @@
 /**
- * 实时 A/B 任务集：10 个必须由真实模型通过真实工具完成、且判定标准客观的任务。
+ * Live A/B task set: 10 tasks that a real model must complete through real tools,
+ * with objective pass criteria.
  *
- * 每个任务把自带文件写入全新工作区，要求输出一行含事实的答案，并以最终答案是否携带精确
- * 基准值判定（对 `code-edit` 还看随附测试是否通过）。这里没有任何启发式：答案要么含有
- * 该事实、要么没有，而事实总位于大段工具输出中的已知位置，这正是截断/摘要权衡可被观测
- * 的原因。
+ * Each task writes its own files into a fresh workspace, asks for a single
+ * fact-bearing line, and is judged by whether the final answer carries the exact
+ * ground-truth value (plus, for `code-edit`, whether the shipped test passes).
+ * Nothing here is a heuristic: the answer either contains the fact or it does
+ * not, and the fact always sits at a known position inside a large tool output,
+ * which is what makes the truncation/summarization tradeoff observable.
  *
- * 位置是刻意设计的：
- *   head/tail  - 位于保留的头/尾窗口内，故截断是安全的
- *   mid        - 只存在于被丢弃的中段，故截断会丢失它
- *   history    - 位于最早的章节，故 summarize-range 可能丢弃它
+ * Positions are deliberate:
+ *   head/tail  - inside the kept head/tail window, so truncation is safe
+ *   mid        - only in the dropped middle, so truncation loses it
+ *   history    - in the earliest chapter, so summarize-range can drop it
  *
- * @module @local/dsh-custom-compaction/bench/live/tasks
+ * @module @local/dsh-deep-research/../../bench/live/tasks
  */
 
-/** 构建确定性的填充行（`count` 行、`tag` 前缀）。 */
+/**
+ * Build deterministic filler lines.
+ * @param count - number of lines.
+ * @param tag - line tag prefix.
+ * @returns one line per entry.
+ */
 function filler(count, tag) {
   return Array.from({ length: count }, (_, index) => {
     const n = String(index + 1).padStart(4, '0')
@@ -23,12 +31,12 @@ function filler(count, tag) {
 }
 
 /**
- * 在填充文档的 1 基位置插入一行标记。
- * @param count - 总行数。
- * @param tag - 填充标签。
- * @param at - 1 基插入位置。
- * @param marker - 标记行文本。
- * @returns 文档文本。
+ * Put a marker line at a 1-based position in a filler document.
+ * @param count - total lines.
+ * @param tag - filler tag.
+ * @param at - 1-based insertion position.
+ * @param marker - marker line text.
+ * @returns the document text.
  */
 function document(count, tag, at, marker) {
   const lines = filler(count, tag)
@@ -36,7 +44,7 @@ function document(count, tag, at, marker) {
   return `${lines.join('\n')}\n`
 }
 
-/** 十个带客观检查的任务。 */
+/** Ten tasks with objective checks. */
 export const tasks = [
   {
     id: 'needle-head',
@@ -193,7 +201,7 @@ export const tasks = [
   },
 ]
 
-/** 人类可读的类别标签。 */
+/** Human-readable category labels. */
 export const categoryLabels = {
   'long-context-fact-recall': 'long-context fact recall',
   'multi-file-aggregation': 'multi-file aggregation',

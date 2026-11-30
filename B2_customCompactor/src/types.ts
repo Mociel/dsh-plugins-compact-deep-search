@@ -1,9 +1,10 @@
 /**
- * 多策略压缩插件的公共词汇表。
+ * Public vocabulary for the multi-strategy compaction plugin.
  *
- * `CompressOp` 是纯决策单元：`compress-plan` 投影折叠它，执行器再通过官方
- * `compactSurfaceRegion` 事务落地。投影无 IO/时钟/随机源，重放同一日志必须折叠出
- * 逐字节一致的计划。
+ * `CompressOp` is the pure decision unit the `compress-plan` session projection
+ * folds and the executor later materializes through the official
+ * `compactSurfaceRegion` transaction. The projection is pure and deterministic:
+ * a resumed session that replays the same log must fold the byte-identical plan.
  *
  * @module @local/dsh-custom-compaction/types
  */
@@ -14,115 +15,173 @@ import type { ContentBlock, Message, TokenUsage, ToolSchema } from '@deepseek-ai
 import type { Session, SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { TokenMeasurement, TokenMeter } from '@deepseek-ai/dsh-token-meter'
 
+/** One compactable decision. */
 export type CompressOp =
   | {
-      /** 截断一条工具结果，仅保留头尾字符。 */
+      /** Truncate one tool result, keeping only head/tail characters. */
       kind: 'truncate-tool-output'
       seq: SessionSeq
       head: number
       tail: number
     }
   | {
-      /** 合并重复的表面区消息，保留首次出现。 */
+      /** Collapse repeated surface messages, keeping the first occurrence. */
       kind: 'dedupe'
       seqs: SessionSeq[]
       keep: SessionSeq
     }
   | {
-      /** 对一段已平衡的表面区区间做摘要。 */
+      /** Summarize an inclusive, already-balanced surface range. */
       kind: 'summarize-range'
       start: SessionSeq
       end: SessionSeq
     }
 
-/** 执行器可见的计划：投影折叠出的待执行操作。 */
+/** The executor-visible plan: the pending ops folded by the projection. */
 export type CompressPlan = { ops: CompressOp[] }
 
+/** Truncate strategy settings. */
 export interface TruncateStrategyConfig {
-  /** 触发截断的工具输出字符数。 */
+  /** Tool-output characters that trigger truncation. */
   maxChars: number
+  /** Characters kept at the head. */
   headChars: number
+  /** Characters kept at the tail. */
   tailChars: number
 }
 
+/** Dedupe strategy settings. */
 export interface DedupeStrategyConfig {
-  /** 消息归一化后的最小长度，低于该值不参与去重。 */
+  /** Minimum normalized length a message must reach to be deduplicated. */
   minDuplicateChars: number
 }
 
+/** Summarize strategy settings. */
 export interface SummarizeStrategyConfig {
-  /** 触发摘要的上下文窗口占比。 */
+  /** Context-window fraction that triggers a summary pass. */
   thresholdRatio: number
-  /** 作为近期尾部原样保留的上下文窗口占比。 */
+  /** Context-window fraction retained verbatim as the recent tail. */
   retainRatio: number
 }
 
-/** 插件配置。 */
+/** Absolute token watermarks that decide when a fold may run. */
+export interface WatermarkConfig {
+  /** Total request pressure that must be reached before folding is considered. */
+  highWatermarkTokens: number
+  /** Surface tokens that must accrue since the last compaction before folding again. */
+  stepDeltaTokens: number
+  /** Post-fold pressure the planner aims for when choosing a span. */
+  targetPostCompactTokens: number
+}
+
+/** Immunity and span-selection settings. */
+export interface FoldingConfig {
+  /**
+   * Steps kept verbatim at the tail. A step is one assistant response plus the
+   * tool results it requested, so protection holds inside a single user turn too.
+   */
+  protectedTailSteps: number
+  /** Minimum tail tokens kept verbatim, whatever the step count says. */
+  tailProtectTokens: number
+  /** Minimum characters for a node to count as a foldable large output. */
+  minFoldChars: number
+  /** Minimum characters a span must remove to be worth a replacement. */
+  minSavingsChars: number
+  /** Pin every copy of a resource that was read more than once. */
+  pinRereads: boolean
+  /** Hard cap on surface replacements for one session (circuit breaker). */
+  maxCompactions: number
+  /** A resource already folded this many times is excluded from later spans. */
+  maxFoldsPerResource: number
+}
+
+/** Plugin configuration. */
 export interface MultiStrategyCompactionConfig {
-  /** 强 A/B 开关：false 关闭步骤前的自动触发。 */
+  /** Strong A/B switch: false disables the automatic pre-step trigger. */
   auto: boolean
   strategies: Array<'truncate' | 'dedupe' | 'summarize'>
   truncate?: TruncateStrategyConfig
   dedupe?: DedupeStrategyConfig
   summarize?: SummarizeStrategyConfig
+  watermark?: WatermarkConfig
+  folding?: FoldingConfig
 }
 
-/** 应用默认值后的完整配置。 */
+/** Fully resolved configuration with defaults applied. */
 export interface ResolvedMultiStrategyConfig {
   auto: boolean
   strategies: ReadonlySet<'truncate' | 'dedupe' | 'summarize'>
   truncate: TruncateStrategyConfig
   dedupe: DedupeStrategyConfig
   summarize: SummarizeStrategyConfig
+  watermark: WatermarkConfig
+  folding: FoldingConfig
 }
 
-/** 闭区间的表面区跨度。 */
+/** An inclusive surface span. */
 export interface SurfaceRange {
   start: SessionSeq
   end: SessionSeq
-}export interface CompactionExecutorDeps {
-  /** 对 `[start, end]` 执行一次官方 `compactSurfaceRegion` 事务。 */
+}
+
+/**
+ * Capability surface the executor needs from the engine. Kept narrow so the
+ * executor is testable without a live `ctx.compaction` service.
+ */
+export interface CompactionExecutorDeps {
+  /** One official `compactSurfaceRegion` transaction over `[start, end]`. */
   compactRegion(start: SessionSeq, end: SessionSeq, agent: Agent, signal?: AbortSignal): Promise<CompactionResult>
-  /** 解析某操作要替换的已平衡表面区区间；返回 `null` 表示跳过。 */
+  /** Resolve the balanced surface range an op replaces, or `null` to skip. */
   resolveRange(session: Session, op: CompressOp): SurfaceRange | null
-  /** 激活该操作，使 `summarize()` 能确定性地据此分发。 */
+  /** Activate the op so `summarize()` can dispatch deterministically on it. */
   setActiveOp(op: CompressOp): void
   clearActiveOp(): void
 }
 
+/** Token meter face the executor and metrics use. */
 export type MeterFace = Pick<TokenMeter, 'measure' | 'estimateMessage'>
 
-/** 单轮压缩前后的 token 记账。 */
+/** Before/after token accounting for one compaction pass. */
 export interface CompactionMetrics {
   sessionId: string
+  /** `measure(session).totalTokens` before the first op. */
   beforeTokens: number
+  /** `measure(session).totalTokens` after the last op. */
   afterTokens: number
+  /** `beforeTokens - afterTokens`. */
   savedTokens: number
+  /** `savedTokens / beforeTokens`. */
   savedRatio: number
+  /** Count of executed ops. */
   opCount: number
+  /** Cache observations for every surface replacement the pass produced. */
   cache: CacheObservation[]
 }
 
+/** One `surfaceOp: { op: 'replace' }` and its prefix-cache tradeoff. */
 export interface CacheObservation {
   startSeq: SessionSeq
+  /** Number of unchanged surface nodes before `startSeq`. */
   unchangedPrefixNodes: number
+  /** Route-priced tokens in the unchanged prefix (still cache-warm). */
   unchangedPrefixTokens: number
-  /** 缓存失效与节省之间权衡的人类可读说明。 */
+  /** Human-readable cache-invalidation vs. savings explanation. */
   note: string
 }
 
+/** Shorthand for the pure fold inputs used by strategies and tests. */
 export type SessionEventView = SessionEvent
 
-/** `summarize()` 钩子收到的重放输入（结构镜像）。 */
+/** Replay input the `summarize()` hook receives (structural mirror). */
 export interface SummarizationInputLike {
   tools?: readonly ToolSchema[]
   messages: readonly Message[]
 }
 
 /**
- * `summarize()` 的返回类型。官方 `SummaryResult` 未从
- * `@deepseek-ai/dsh-compaction-basic` 运行时入口导出，此结构镜像让子类无需依赖该私有类型
- * 也能通过类型检查。
+ * Return type of `summarize()`. The official `SummaryResult` is not exported
+ * from `@deepseek-ai/dsh-compaction-basic`'s runtime entry, so this structural
+ * mirror keeps the subclass type-checkable without that private type.
  */
 export interface SummaryResultLike {
   summary: ContentBlock[]

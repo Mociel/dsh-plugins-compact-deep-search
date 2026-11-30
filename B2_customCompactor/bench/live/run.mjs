@@ -1,25 +1,31 @@
 /**
- * 多策略压缩插件的实时 A/B 运行器。
+ * Live A/B runner for the multi-strategy compaction plugin.
  *
- * 对 `tasks.mjs` 中的每个任务，它把真实 harness 跑两遍——一次 `auto: false`（压缩关）、
- * 一次 `auto: true`（压缩开）——各自使用全新工作区，随后从持久会话日志判定：
+ * For every task in `tasks.mjs` it runs the real harness twice — once with
+ * `auto: false` (compaction off) and once with `auto: true` (on) — in a fresh
+ * workspace, then judges the run from the durable session log:
  *
- *   * 成功：最终答案包含精确的基准事实，且对 `code-edit` 任务随附测试也要以 0 退出；
- *   * 输入/输出 token：本次运行中所有会话的 provider 用量之和；
- *   * 前缀缓存行为：`cacheReadTokens` / `inputTokens`，与 provider 报告的拆分一致；
- *   * 压缩：本次运行记录到的 `compaction/*` 事件数，同时是“策略是否真的触发”的信号。
+ *   * success: the exact ground-truth fact is in the final answer, and for
+ *     `code-edit` the shipped test also exits 0;
+ *   * input/output tokens: summed provider usage of every session in the run;
+ *   * prefix-cache behaviour: `cacheReadTokens` / `inputTokens`, the same
+ *     split the provider reports;
+ *   * compaction: how many `compaction/*` events the run recorded, which is
+ *     also the "did the strategy actually fire" signal.
  *
- * 两个覆盖层只差一个配置键（`auto`），因此比较是真正的开关，而非两套不同配置。
+ * The overlays differ in exactly one config key (`auto`), so the comparison is
+ * a true on/off switch rather than a comparison of two different setups.
  *
- *   node bench/live/run.mjs                 # 全部任务、两条臂
+ *   node bench/live/run.mjs                 # all tasks, both arms
  *   node bench/live/run.mjs --ids needle-mid,code-edit
  *   node bench/live/run.mjs --arms on
  *   node bench/live/run.mjs --harness <path-to-deepseek-harness>
  *   node bench/live/run.mjs --render-only
  *
- * 两条臂的覆盖层都由同一模板生成到 `work/.overlays/`，故唯一差异是本文件写入的 `auto`
- * 值。插件入口以 file URL 引用，因此本基准无论从当前检出还是已安装的 `node_modules` 副本
- * 运行，都无需任何 profile 侧配置。
+ * Both arm overlays are generated from one template into `work/.overlays/`, so the
+ * only difference between the arms is the `auto` value this file writes. The plugin
+ * entry is referenced by file URL, so the bench works from this checkout or from an
+ * installed `node_modules` copy without any profile-side configuration.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -36,15 +42,20 @@ const SESSIONS = join(homedir(), '.dsh', 'sessions')
 const WORK = join(HERE, 'work')
 const OVERLAY_DIR = join(WORK, '.overlays')
 
-/** 本插件已构建入口的绝对 file URL，两个覆盖层都插入它。 */
+/** Absolute file URL of this plugin's built entry, which both overlays insert. */
 const PLUGIN_ENTRY = pathToFileURL(resolve(HERE, '../../lib/index.js')).href
 
-/** 单一开关的两条臂。 */
+/** The two arms of the single switch. */
 const ARMS = ['off', 'on']
 
 /**
- * 由同一模板写出两条臂的覆盖层：模板内嵌模型路由与比较参数，故任务运行时只差 `auto`
- * 一个键，这一对才是 A/B 而非两份会漂移的手工文件。
+ * Write both arm overlays from one template.
+ *
+ * The template embeds the model route and the comparison parameters, so a task
+ * runs against exactly one differing key (`auto`). Reusing one template is what
+ * makes the pair an A/B instead of two hand-maintained files that can drift.
+ * @param provider - model provider id for the bench run.
+ * @param model - model id for the bench run.
  */
 function writeOverlays(provider, model) {
   mkdirSync(OVERLAY_DIR, { recursive: true })
@@ -81,13 +92,27 @@ function writeOverlays(provider, model) {
       '        summarize:',
       '          thresholdRatio: 0.1',
       '          retainRatio: 0.05',
+      '        watermark:',
+      '          highWatermarkTokens: 12000',
+      '          stepDeltaTokens: 6000',
+      '          targetPostCompactTokens: 8000',
+      '        folding:',
+      '          protectedTailTurns: 4',
+      '          activeReferenceTurns: 2',
+      '          minFoldChars: 3000',
+      '          minSavingsChars: 1500',
+      '          pinRereads: true',
       '',
     ].join('\n')
     writeFileSync(join(OVERLAY_DIR, `${arm}.patch.yml`), text, 'utf8')
   }
 }
 
-/** 读取命令行选项。 */
+/**
+ * Read command-line options.
+ * @param argv - process arguments after the script name.
+ * @returns selected arms, task ids, timeout, harness path, model route, and render mode.
+ */
 function parseArgs(argv) {
   const options = {
     arms: ['off', 'on'],
@@ -114,11 +139,20 @@ function parseArgs(argv) {
   return options
 }
 
-/** DSH 从工作目录推导出的会话命名空间目录名。 */
+/**
+ * Session namespace DSH derives from a working directory.
+ * @param cwd - run working directory.
+ * @returns namespace directory name.
+ */
 function namespaceOf(cwd) {
   return `--${resolve(cwd).replace(/[:\\/]+/gu, '-')}--`
 }
 
+/**
+ * Every session log under one namespace.
+ * @param cwd - run working directory.
+ * @returns session log paths.
+ */
 function allSessions(cwd) {
   const dir = join(SESSIONS, namespaceOf(cwd))
   if (!existsSync(dir)) return []
@@ -127,6 +161,11 @@ function allSessions(cwd) {
     .filter(file => existsSync(file))
 }
 
+/**
+ * Parse a session log.
+ * @param file - session log path.
+ * @returns durable events.
+ */
 function readEvents(file) {
   const text = zstdDecompressSync(readFileSync(file)).toString('utf8')
   return text.split('\n').filter(Boolean).flatMap((line) => {
@@ -134,7 +173,11 @@ function readEvents(file) {
   })
 }
 
-/** 汇总各会话日志的 provider 用量。 */
+/**
+ * Sum provider usage across session logs.
+ * @param files - session log paths.
+ * @returns token totals and event counts.
+ */
 function measure(files) {
   const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, assistantMessages: 0, compactionEvents: 0 }
   for (const file of files) {
@@ -153,6 +196,11 @@ function measure(files) {
   return totals
 }
 
+/**
+ * Final assistant text of a session log.
+ * @param file - session log path.
+ * @returns last assistant text.
+ */
 function finalText(file) {
   let text = ''
   for (const event of readEvents(file)) {
@@ -165,6 +213,12 @@ function finalText(file) {
   return text
 }
 
+/**
+ * Run one command to completion and return its exit status.
+ * @param argv - executable and arguments.
+ * @param cwd - working directory.
+ * @returns exit code.
+ */
 function exitCodeOf(argv, cwd) {
   return new Promise((resolveExit) => {
     const child = spawn(argv[0], argv.slice(1), { cwd, stdio: 'ignore' })
@@ -173,6 +227,11 @@ function exitCodeOf(argv, cwd) {
   })
 }
 
+/**
+ * Prepare a clean workspace for one task.
+ * @param workspace - target directory.
+ * @param files - relative path to content map.
+ */
 function materialize(workspace, files) {
   rmSync(workspace, { recursive: true, force: true })
   for (const [relative, content] of Object.entries(files)) {
@@ -182,13 +241,23 @@ function materialize(workspace, files) {
   }
 }
 
-/** 从 harness 检出解析 tsx loader 入口（该检出带 `tsx` 依赖）。 */
+/**
+ * Resolve the tsx loader entry from a harness checkout.
+ * @param harness - deepseek-harness checkout root.
+ * @returns file URL specifier for `--import`.
+ */
 function tsxImport(harness) {
   const require = createRequire(join(harness, 'package.json'))
   return pathToFileURL(require.resolve('tsx/esm')).href
 }
 
-/** 在一条臂下运行一个任务并返回度量记录。 */
+/**
+ * Run one task under one arm.
+ * @param task - task fixture.
+ * @param arm - arm name.
+ * @param options - CLI options.
+ * @returns measurement record.
+ */
 async function runTask(task, arm, options) {
   const workspace = join(WORK, arm, task.id)
   materialize(workspace, task.files())
@@ -204,7 +273,8 @@ async function runTask(task, arm, options) {
     task.prompt,
   ], {
     cwd: workspace,
-    // 进程虽在任务工作区内运行，tsx 仍须通过 harness 自己的 tsconfig 解析其工作区导入。
+    // tsx must resolve the harness's workspace imports through its own tsconfig
+    // even though the process runs inside the task workspace.
     env: { ...process.env, TSX_TSCONFIG_PATH: join(options.harness, 'tsconfig.json') },
     stdio: 'inherit',
   })
@@ -251,6 +321,12 @@ async function runTask(task, arm, options) {
   return record
 }
 
+/**
+ * Render the results table.
+ * @param records - all run records.
+ * @param arms - arm names in order.
+ * @returns Markdown text.
+ */
 function renderMarkdown(records, arms) {
   const lines = ['# Live A/B: compaction off vs on', '']
   lines.push('| arm | tasks passed | prompt tokens | full-price (miss) | cache-read | cache hit ratio | cache writes | output tokens | compaction events |')

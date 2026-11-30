@@ -1,21 +1,27 @@
 /**
- * 基准测试夹具（11 个），按所需类别分组。
+ * Bench task fixtures (11), grouped by the required categories.
  *
- * 每个夹具是一段合成对话，外加压缩后必须存活的事实。A/B 运行器在这些夹具上重放纯策略，
- * 判定事实覆盖率与答案相似度，因此比较无需实时模型、确定且可重复。
+ * Each fixture is a synthetic conversation plus the facts that MUST survive
+ * compaction. The A/B runner replays the pure strategies over these and judges
+ * fact coverage + answer similarity, so the comparison is deterministic and
+ * repeatable without a live model.
  *
- * 类别：
- *   long-context-fact-recall  (4) — 关键事实散落在长上下文中
- *   multi-file-aggregation     (3) — 中段的跨模块推理，其中含一个“本不该动手”的短上下文
- *                                    场景，摘要在此正确地不触发
- *   tool-output-dependent      (4) — 下一步依赖工具输出；其中两个刻意让朴素策略丢失事实
- *                                    （报告从中挖掘案例）。
+ * Categories:
+ *   long-context-fact-recall  (4) — key facts spread across a long context
+ *   multi-file-aggregation     (3) — cross-module reasoning in the middle,
+ *                                     including a "should not have touched it"
+ *                                     short-context scenario where summarize
+ *                                     correctly does NOT fire
+ *   tool-output-dependent      (4) — the next step depends on the tool output;
+ *                                     two are crafted so a naive strategy loses
+ *                                     a fact (the report mines these).
  *
- * `harmful: true` 标记“压缩可能有害”的场景，报告据此挖掘信息损失案例。
+ * `harmful: true` marks the "compaction can hurt" scenarios the report mines
+ * for information-loss cases.
  */
 
 export const tasks = [
-
+  // ---------------------------------------------------------------- long ctx
   {
     id: 'longctx-01',
     category: 'long-context-fact-recall',
@@ -78,7 +84,7 @@ export const tasks = [
     answer: 'Fix cache with prefix svc:v2: and TTL 300s.',
   },
 
-
+  // ------------------------------------------------------- multi-file aggregate
   {
     id: 'aggregate-01',
     category: 'multi-file-aggregation',
@@ -132,7 +138,7 @@ export const tasks = [
     answer: 'Reproduce with curl -X POST https://api.example.com/v1/orders.',
   },
 
-
+  // ------------------------------------------------------- tool-output dependent
   {
     id: 'toolout-01',
     category: 'tool-output-dependent',
@@ -178,7 +184,7 @@ export const tasks = [
   {
     id: 'dedupe-01-safe',
     category: 'tool-output-dependent',
-    harmful: false, // 精确去重不得合并“近似但不同”的消息
+    harmful: false, // exact dedupe must NOT merge near-duplicate-but-different messages
     messages: [
       { role: 'system', content: 'You are a careful coding agent.' },
       { role: 'user', content: 'Run the smoke test with the flag both enabled and disabled.' },
@@ -193,7 +199,7 @@ export const tasks = [
   },
 ]
 
-/** 报告用的人类可读标签。 */
+/** Human labels for the report. */
 export const categoryLabels = {
   'long-context-fact-recall': 'Long-context fact recall',
   'multi-file-aggregation': 'Multi-file cross-module aggregation',

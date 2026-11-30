@@ -1,10 +1,18 @@
 /**
- * 多策略压缩引擎。
+ * The multi-strategy compaction engine.
  *
- * 继承官方 `BasicCompactionEngine`：复用 `compactSurfaceRegion` 事务（日志保持
- * `compaction/start` → `compaction/summary` → `compaction/end` + `surfaceOp: replace`
- * 同构），并让官方 `summarize()` 子类钩子成为唯一调用 LLM 的地方——确定性替换会短路它。
- * 基类以 `auto: false` 构造，故 `agent/pre-step` 执行器由本类独占。
+ * Subclasses the official `BasicCompactionEngine` so it:
+ *   * serves `ctx.compaction` (the built-in `/compact` command keeps working via
+ *     the inherited `compactNow`),
+ *   * reuses the official `compactSurfaceRegion` transaction for every op — the
+ *     log stays isomorphic (`compaction/start` → `compaction/summary` →
+ *     `compaction/end` + `surfaceOp: { op: 'replace' }`) for model-free and
+ *     LLM-backed operations,
+ *   * keeps the official `summarize()` subclass hook as the only place an LLM is
+ *     ever called — deterministic truncate/dedupe replacements short-circuit it.
+ *
+ * The base engine is constructed with `auto: false` so it installs no automatic
+ * listeners of its own; this class owns the `agent/pre-step` executor.
  *
  * @module @local/dsh-custom-compaction/engine
  */
@@ -26,8 +34,8 @@ import { buildMetrics, surfaceNodes, totalTokens } from './metrics.ts'
 import { applyCompressPlan, initCompressPlanState } from './plan-fold.ts'
 import type { CompressPlanState } from './plan-fold.ts'
 import { createCompressPlanProjection } from './plan-projection.ts'
+import { planCompaction } from './plan.ts'
 import { resolveOpRange } from './range.ts'
-import { planSummarizeRange } from './strategies/summarize-range.ts'
 import { blocksText, truncateText } from './strategies/truncate.ts'
 import type {
   CompactionExecutorDeps,
@@ -40,16 +48,16 @@ import type {
 
 const TRACE_LOG = join(tmpdir(), 'dsh-custom-compaction.log')
 function trace(line: string): void {
-  try { appendFileSync(TRACE_LOG, `[${new Date().toISOString()}] ${line}\n`) } catch { /* 追踪为尽力而为，失败不影响主流程 */ }
+  try { appendFileSync(TRACE_LOG, `[${new Date().toISOString()}] ${line}\n`) } catch { /* tracing is best-effort */ }
 }
 
-/** 摘要器钩子收到的重放输入（结构上等价）。 */
+/** Replay input the summarizer hook receives (structurally). */
 type SummarizeInput = SummarizationInputLike
 
 export class CustomCompactEngine extends BasicCompactionEngine {
   static inject = ['llm', 'tokenMeter', 'sessions', 'sessionProjections']
 
-  /** Loader 配置 schema（schemastery；字段可选，默认值在 resolveConfig 中）。 */
+  /** Loader config schema (schemastery; fields optional, defaults in resolveConfig). */
   static Config = z.object({
     auto: z.boolean(),
     strategies: z.array(z.string()),
@@ -60,17 +68,38 @@ export class CustomCompactEngine extends BasicCompactionEngine {
     }),
     dedupe: z.object({ minDuplicateChars: z.number().step(1).min(1) }),
     summarize: z.object({ thresholdRatio: z.number(), retainRatio: z.number() }),
+    watermark: z.object({
+      highWatermarkTokens: z.number().step(1).min(1),
+      stepDeltaTokens: z.number().step(1).min(1),
+      targetPostCompactTokens: z.number().step(1).min(0),
+    }),
+    folding: z.object({
+      protectedTailSteps: z.number().step(1).min(0),
+      tailProtectTokens: z.number().step(1).min(0),
+      minFoldChars: z.number().step(1).min(1),
+      minSavingsChars: z.number().step(1).min(0),
+      pinRereads: z.boolean(),
+      maxCompactions: z.number().step(1).min(0),
+      maxFoldsPerResource: z.number().step(1).min(0),
+    }),
   })
 
+  /** Resolved plugin configuration. */
   readonly planConfig: ResolvedMultiStrategyConfig
 
+  /** Ready handle for the `compress-plan` projection. */
   private planHandle: ProjectionHandle<CompressPlanState> | undefined
 
-  /** 当前 `compactSurfaceRegion` 调用正在落地的操作；压缩锁保证串行，故单字段即可。 */
+  /**
+   * The op being materialized by the current `compactSurfaceRegion` call.
+   * Compaction is serialized by the durable compaction lock, so a single field
+   * is safe; it is only ever read by `summarize()`.
+   */
   private activeOp: CompressOp | undefined
 
   constructor(ctx: Context, config: MultiStrategyCompactionConfig = {}) {
-    // 基类会安装自己的自动监听器；禁用它们，由本类接管 pre-step 钩子。
+    // The base engine would install its own automatic listeners; disable them
+    // and own the pre-step hook here.
     super(ctx, { auto: false })
     this.planConfig = resolveConfig(config)
   }
@@ -78,13 +107,13 @@ export class CustomCompactEngine extends BasicCompactionEngine {
   protected async [Service.init](): Promise<void> {
     trace('Service.init: registering compress-plan projection')
     this.planHandle = await this.ctx.sessionProjections.register(
-      createCompressPlanProjection(this.planConfig),
+      createCompressPlanProjection(),
     )
     trace(`Service.init: projection registered, auto=${this.planConfig.auto}, strategies=${[...this.planConfig.strategies].join(',')}`)
     if (this.planConfig.auto) this.registerAutomaticCompaction()
   }
 
-  /** 安装 `agent/pre-step` 执行器（即“执行层”）。 */
+  /** Install the agent/pre-step executor (the "execution layer"). */
   private registerAutomaticCompaction(): void {
     trace('registerAutomaticCompaction: installing agent/pre-step listener')
     this.ctx.on('agent/pre-step', async (payload: { agent: Agent; signal: AbortSignal }, next: () => Promise<unknown>) => {
@@ -102,31 +131,29 @@ export class CustomCompactEngine extends BasicCompactionEngine {
     })
   }
 
-  /** 读取计划，必要时追加一个摘要区间操作，然后执行。 */
+  /** Read the plan, extend it with a summarize-range op when due, and execute. */
   private async runPlan(agent: Agent, signal: AbortSignal): Promise<void> {
     const session = agent.session
     const meter = this.ctx.tokenMeter
     if (this.planHandle === undefined) { trace('runPlan: planHandle undefined (init did not run)'); return }
 
-    // 先计量（路由计价 `tokens`；A/B 固定此维度）。
+    // 1. Quantify before (route-priced `tokens`; A/B fixes this dimension).
     const beforeTokens = totalTokens(meter, session)
     const beforeNodes = surfaceNodes(meter, session)
 
+    // 2. Ask the pure planner what to fold. It reads the folded metadata plus the
+    //    measurement, and needs nothing else: same log + same measurement, same plan.
     const state = this.planHandle.stateOf(session)
-    const plan = { ops: [...state.ops] }
-    trace(`runPlan: beforeTokens=${beforeTokens} surfaceNodes=${beforeNodes.length} projectionOps=${plan.ops.length} truncate=${plan.ops.filter((op) => op.kind === 'truncate-tool-output').length} dedupe=${plan.ops.filter((op) => op.kind === 'dedupe').length}`)
-
-    if (this.planConfig.strategies.has('summarize')) {
-      const contextWindow = session.requestContext()?.contextWindow
-      trace(`runPlan: summarize contextWindow=${contextWindow}`)
-      if (contextWindow !== undefined && beforeTokens >= Math.floor(contextWindow * this.planConfig.summarize.thresholdRatio)) {
-        const retainTokens = Math.floor(contextWindow * this.planConfig.summarize.retainRatio)
-        plan.ops.push(...planSummarizeRange(session, meter.measure(session), retainTokens))
-      }
-    }
+    const measurement = meter.measure(session)
+    const planned = planCompaction(state.metadata, measurement, this.planConfig)
+    const plan = planned.plan
+    const d = planned.diagnostics
+    trace(`runPlan: beforeTokens=${d.totalTokens} sinceFold=${d.sinceLastFoldTokens} scan=${d.scannedNodes} runs=${d.runs} savedChars=${d.savedChars} reason=${d.reason} ops=${plan.ops.length}`)
+    trace(`runPlan: cursor=${String(state.metadata.cursorSeq)} turn=${state.metadata.turnCount} nodes=${state.metadata.nodes.length} lastCompacted=${String(state.metadata.lastCompactedSeq)}`)
 
     if (plan.ops.length === 0) { trace('runPlan: no ops, returning'); return }
 
+    // 4. Execute every op through the shared official transaction.
     const deps: CompactionExecutorDeps = {
       compactRegion: (start, end, owner, sig) => this.compactRegion(start, end, owner, sig),
       resolveRange: (ownerSession, op) => {
@@ -140,6 +167,7 @@ export class CustomCompactEngine extends BasicCompactionEngine {
     const results = await executePlan(deps, session, agent, plan, signal)
     trace(`runPlan: executePlan done, results=${results.length}`)
 
+    // 5. Quantify after + report.
     if (results.length > 0) {
       const afterTokens = totalTokens(meter, session)
       const metrics = buildMetrics({
@@ -161,8 +189,10 @@ export class CustomCompactEngine extends BasicCompactionEngine {
   }
 
   /**
-   * 官方 `summarize()` 子类钩子——唯一调用 LLM 的地方。无模型操作以确定性替换短路；
-   * `summarize-range` 操作（以及手动 `/compact` 等外部驱动的压缩）落到基类 LLM 摘要器。
+   * The official `summarize()` subclass hook — the ONLY place an LLM is called.
+   * Model-free ops short-circuit with a deterministic replacement; the
+   * `summarize-range` op (and any externally driven compaction such as manual
+   * `/compact`) falls through to the base LLM summarizer.
    */
   protected override async summarize(
     input: SummarizeInput,
@@ -173,13 +203,18 @@ export class CustomCompactEngine extends BasicCompactionEngine {
     if (op === undefined) return super.summarize(input, agent, signal)
     if (op.kind === 'truncate-tool-output') return deterministicTruncateSummary(input, op.head, op.tail)
     if (op.kind === 'dedupe') return deterministicDedupeSummary(input, op.keep)
-    return super.summarize(input, agent, signal)
+    // The planner emits one span; the digest is deterministic, so a folded session
+    // replays to the same text and no model call is spent on compaction.
+    return deterministicSpanSummary(input, this.planConfig.truncate.maxChars)
   }
 }
 
 /**
- * 针对超大工具结果的确定性替换。操作只指向一个超大结果，但当一步发出多个工具调用时，
- * 合法（平衡）的替换跨度可能覆盖整个步骤；因此取该跨度中最大的工具消息。
+ * Deterministic replacement for an oversized tool result.
+ *
+ * The op targets one oversized result, but the legal (balanced) replacement
+ * span can cover the whole step when a step issues several tool calls. Pick the
+ * largest tool message in that span — the oversized result the op selected.
  */
 function deterministicTruncateSummary(input: SummarizeInput, head: number, tail: number): SummaryResultLike {
   const messages = input.messages
@@ -207,7 +242,7 @@ function deterministicTruncateSummary(input: SummarizeInput, head: number, tail:
   return { summary: [{ type: 'text', text }], provider: '', model: '' }
 }
 
-/** 针对重复表面区消息的确定性替换。 */
+/** Deterministic replacement for a repeated surface message. */
 function deterministicDedupeSummary(input: SummarizeInput, keep: number): SummaryResultLike {
   const messages = input.messages
   const duplicate = messages.find((message) => message.role !== 'system')
@@ -220,4 +255,34 @@ function deterministicDedupeSummary(input: SummarizeInput, keep: number): Summar
   return { summary: [{ type: 'text', text }], provider: '', model: '' }
 }
 
+/**
+ * Deterministic digest of a whole folded span.
+ *
+ * One line per message — role plus the head of its text — bounded by
+ * `budgetChars`. Every message keeps a trace, so folding a range never silently
+ * deletes an entire step the way a single largest-message truncation would. The
+ * output depends only on the span, so a replayed session folds the same text.
+ * @param input - the span handed to `summarize()`.
+ * @param budgetChars - character budget for the digest.
+ * @returns the replacement summary.
+ */
+function deterministicSpanSummary(input: SummarizeInput, budgetChars: number): SummaryResultLike {
+  const lines: string[] = []
+  let used = 0
+  let elided = 0
+  for (const message of input.messages) {
+    const text = blocksText(message.content).replace(/\s+/gu, ' ').trim()
+    if (text === '') continue
+    const head = text.slice(0, 160)
+    const line = `- [${message.role}] ${head}${text.length > 160 ? ` … (${text.length} chars)` : ''}`
+    if (used + line.length + 1 > budgetChars) { elided += 1; continue }
+    lines.push(line)
+    used += line.length + 1
+  }
+  const header = `Compacted span: ${input.messages.length} messages replaced by a deterministic digest`
+    + `${elided > 0 ? ` (${elided} further message(s) elided)` : ''}:`
+  return { summary: [{ type: 'text', text: `${header}\n${lines.join('\n')}` }], provider: '', model: '' }
+}
+
+// Re-export for callers that only import the engine.
 export { applyCompressPlan, initCompressPlanState }

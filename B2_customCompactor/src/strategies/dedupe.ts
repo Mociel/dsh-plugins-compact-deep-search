@@ -1,8 +1,11 @@
 /**
- * 去重策略：合并重复的表面区消息，保留首次出现。
+ * Dedupe strategy: collapse repeated surface messages, keeping the first.
  *
- * 纯函数且确定性。消息身份是归一化内容签名（空白折叠文本的 cyrb53 哈希），故语义相同但
- * 格式不同的消息会去重；短于 `minDuplicateChars` 的消息不去重——替换它们并不缩小上下文。
+ * Pure and deterministic. A message's identity is a normalized content
+ * signature (cyrb53 hash of whitespace-collapsed text), so semantically equal
+ * but differently formatted messages dedupe while distinct messages do not.
+ * Short messages below `minDuplicateChars` are never deduplicated — replacing
+ * them would not shrink the context.
  *
  * @module @local/dsh-custom-compaction/strategies/dedupe
  */
@@ -12,8 +15,10 @@ import type { CompressOp, DedupeStrategyConfig } from '../types.ts'
 import { blocksText } from './truncate.ts'
 
 /**
- * 可去重事件的表面区消息文本，否则 `null`。载荷形态因事件类型而异：`user/message` 的
- * data 即消息本身，assistant/tool 则包在 `{ message }` 中。
+ * Surface message text for dedupe-eligible events, or `null` otherwise.
+ *
+ * Payload shapes differ by event type: `user/message` data IS the message,
+ * while `assistant/message` and `tool/result` wrap it as `{ message }`.
  */
 export function messageText(event: SessionEvent): string | null {
   switch (event.type) {
@@ -28,13 +33,15 @@ export function messageText(event: SessionEvent): string | null {
   }
 }
 
+/** Normalize whitespace so formatting differences do not defeat dedupe. */
 export function normalizeText(text: string): string {
   return text.replace(/\s+/gu, ' ').trim()
 }
 
 /**
- * 确定性 53 位内容哈希（cyrb53），无随机、无时钟。对话内容发生碰撞的概率极低；万一碰撞，
- * 代价也仅是多余的一次去重决策。
+ * Deterministic 53-bit content hash (cyrb53). Pure: no randomness, no clock.
+ * Collisions are astronomically unlikely for conversational content; on the
+ * off chance one occurs the only cost is an extra dedupe decision.
  */
 export function hashText(text: string): string {
   let h1 = 0xdeadbeef
@@ -50,7 +57,10 @@ export function hashText(text: string): string {
   return combined.toString(36)
 }
 
-/** 可去重事件的稳定签名；事件不可去重或过短时返回 `null`。 */
+/**
+ * Stable signature for a dedupe-eligible event, or `null` when the event is not
+ * dedupe-eligible or is too short to dedupe.
+ */
 export function dedupeSignature(event: SessionEvent, config: DedupeStrategyConfig): string | null {
   const text = messageText(event)
   if (text === null) return null
@@ -59,11 +69,15 @@ export function dedupeSignature(event: SessionEvent, config: DedupeStrategyConfi
   return `${event.type}:${hashText(normalized)}`
 }
 
+/** Build one dedupe op collapsing `event` against the earlier `keep` seq. */
 export function dedupeOpFor(event: SessionEvent, keep: number): CompressOp {
   return { kind: 'dedupe', seqs: [keep, event.seq], keep }
 }
 
-/** 按表面区顺序扫描完整事件列表，返回全部去重操作（增量折叠的参照批量形式）。 */
+/**
+ * Scan a full event list and return every dedupe op in surface order. Reference
+ * (batch) form of the incremental projection fold.
+ */
 export function planDedupe(
   events: readonly SessionEvent[],
   config: DedupeStrategyConfig,

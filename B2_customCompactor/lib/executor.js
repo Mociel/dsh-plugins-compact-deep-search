@@ -1,15 +1,21 @@
 /**
- * 执行层：把 `CompressPlan` 落地为持久的压缩事务。
+ * Execution layer: turn a `CompressPlan` into durable compaction transactions.
  *
- * 每个操作经继承的 `compactRegion` 执行一次官方 `compactSurfaceRegion` 事务，使日志保持
- * 同构（`compaction/start` → `compaction/summary` → `compaction/end` + `surfaceOp:
- * replace`），无模型与 LLM 支撑的操作恢复路径因此一致。
+ * Each op resolves to a balanced surface range and runs exactly one official
+ * `compactSurfaceRegion` transaction (via the engine's inherited
+ * `compactRegion`). The projection decided WHAT; this layer decides HOW it
+ * looks by routing each op through the shared transaction, so the log stays
+ * isomorphic (`compaction/start` → `compaction/summary` → `compaction/end` +
+ * `surfaceOp: { op: 'replace' }`) and resume paths stay identical for
+ * model-free and LLM-backed operations alike.
  *
  * @module @local/dsh-custom-compaction/executor
  */
 /**
- * 按顺序执行计划中的每个操作，跳过已无法解析出平衡区间的操作。每个事务前后设置/清除
- * 当前操作，供引擎的 `summarize()` 产出正确的替换。
+ * Execute every op in a plan, in order. Ops that no longer resolve to a
+ * balanced range (e.g. their span was already replaced) are skipped. The active
+ * op is set around each transaction so the engine's `summarize()` hook can
+ * produce the correct deterministic or LLM replacement.
  */
 export async function executePlan(deps, session, agent, plan, signal) {
     const results = [];

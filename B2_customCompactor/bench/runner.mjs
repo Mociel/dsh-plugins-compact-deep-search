@@ -1,14 +1,15 @@
 /**
- * A/B 基准运行器——确定性，无需实时模型。
+ * A/B benchmark runner — deterministic, no live model.
  *
- * B（auto:false）逐条保留所有消息；A（auto:true）以确定性替换应用三种纯策略
- * （截断 / 去重 / 摘要）。对每个任务度量：
- *   * 输入 token 前后对比（字符数 ÷ 4 的启发式，已文档化），
- *   * 事实覆盖率（expectedFacts 是否存在于压缩后内容中），
- *   * 答案相似度（词 token 上的 Jaccard 系数），
- * 并按类别报告成功率与每一例信息损失。
+ * B (auto:false) keeps every message verbatim; A (auto:true) applies the three
+ * pure strategies (truncate / dedupe / summarize) with deterministic
+ * replacements. For every task it measures:
+ *   * input tokens before/after (chars ÷ 4 heuristic, documented),
+ *   * fact coverage (expectedFacts present in the compacted content),
+ *   * answer similarity (Jaccard over word tokens),
+ * and reports a per-category success rate plus every information-loss case.
  *
- * 使用 Node 原生 TypeScript 类型剥离运行：
+ * Run with Node's native TypeScript type stripping:
  *   node bench/runner.mjs
  */
 
@@ -18,11 +19,12 @@ import { planDedupe } from '../lib/strategies/dedupe.js'
 
 const TRUNCATE = { maxChars: 200, headChars: 70, tailChars: 70 }
 const DEDUPE = { minDuplicateChars: 40 }
-/** 抽取式摘要从每条中间消息保留的前 N 个字符。 */
+/** First-N chars kept from each middle message by the extractive summarize. */
 const SUMMARIZE_KEEP = 120
 /**
- * 摘要（唯一受压力门控的策略）仅在估算输入越过该阈值时触发——这正是短小的“本不该动手”
- * 聚合任务得以保持原样的原因。
+ * Summarize (the only pressure-gated strategy) fires only when the estimated
+ * input crosses this threshold — this is what keeps the short "本不该动手"
+ * aggregation tasks intact.
  */
 const SUMMARIZE_THRESHOLD = 150
 
@@ -70,19 +72,19 @@ function applyDedupe(messages) {
   return { out, ops }
 }
 
-/** 对中间区间做确定性抽取式摘要（丢弃尾部细节）。 */
+/** Deterministic extractive summary of the middle range (drops tail detail). */
 function applySummarize(messages) {
   const head = messages[0]
   const tail = messages.slice(-2)
   const middle = messages.slice(1, -2)
   if (middle.length === 0) return { out: messages, applied: false }
 
-  // 压力门控：短上下文（“本不该动手”场景）保持不动。
+  // Pressure gate: a short context (the "本不该动手" scenario) is left alone.
   if (estimateTokens(messages) < SUMMARIZE_THRESHOLD) return { out: messages, applied: false }
 
   const summary = middle.map((message) => message.content.slice(0, SUMMARIZE_KEEP)).join(' ')
   const replacement = { role: 'assistant', content: `[summary] ${summary}` }
-  // 绝不让摘要反而撑大上下文。
+  // Never let the summary grow the context.
   const middleTokens = estimateTokens(middle)
   const replacementTokens = estimateTokens([replacement])
   if (replacementTokens >= middleTokens) return { out: messages, applied: false }
@@ -113,6 +115,7 @@ function judge(messages, expectedFacts, answer) {
   return { coverage, lost, found, similarity }
 }
 
+// ---------------------------------------------------------------- run A / B
 const report = []
 let totalBefore = 0
 let totalAfter = 0
@@ -150,6 +153,7 @@ for (const task of tasks) {
   })
 }
 
+// ---------------------------------------------------------------- print report
 console.log('=== multi-strategy compaction A/B (auto:false vs auto:true) ===\n')
 console.log('config: truncate', JSON.stringify(TRUNCATE), '| dedupe', JSON.stringify(DEDUPE), '| summarizeKeep', SUMMARIZE_KEEP, '\n')
 
@@ -181,7 +185,7 @@ for (const row of losses) {
   console.log(`      truncateOps=${row.truncateOps} dedupeOps=${row.dedupeOps} summarized=${row.summarized}`)
 }
 
-// 输出机器可读 JSON，供信息损失报告使用。
+// Emit machine-readable JSON for the loss-case report.
 import { writeFileSync } from 'node:fs'
 const payload = JSON.stringify(
   { report, success, totalBefore, totalAfter, losses: losses.map((r) => ({ id: r.id, category: r.category, lost: r.lost })) },
@@ -192,7 +196,7 @@ try {
   writeFileSync(new URL('./results.json', import.meta.url), payload)
   console.log('\nwrote bench/results.json')
 } catch (error) {
-  // 已安装副本位于只读模块存储中；上面的结论依然有效。
+  // An installed copy lives in a read-only module store; the verdict above still holds.
   if (!(error instanceof Error) || !('code' in error) || error.code !== 'EPERM') throw error
   console.log('\ncould not write bench/results.json in this read-only install; JSON follows')
   console.log(payload)

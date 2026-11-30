@@ -1,21 +1,27 @@
 /**
- * 区间选择与操作 → 表面区跨度解析。
+ * Range selection and op → surface-span resolution.
  *
- * 官方 `selectCompactableRange` 未随 `@deepseek-ai/dsh-compaction-basic` 运行时入口导出，
- * 仅存在于未发布的源码中；本模块逐字镜像该已文档化算法，并把配平边界检查委托给官方纯导出
- * `toolPairingBalancedBefore` / `toolPairingBalancedAfter`，绝不重新实现。
+ * The official `selectCompactableRange` is not exported from the runtime entry
+ * of `@deepseek-ai/dsh-compaction-basic` (`lib/index.js` exports only
+ * `BasicCompactionEngine`); it exists solely in the unshipped TypeScript source.
+ * This module mirrors that documented algorithm verbatim and delegates the
+ * tool-call/result pairing boundary check to the OFFICIAL pure exports
+ * `toolPairingBalancedBefore` / `toolPairingBalancedAfter` from
+ * `@deepseek-ai/dsh-compaction` — the boundary check itself is never
+ * reimplemented here.
  *
  * @module @local/dsh-custom-compaction/range
  */
 import { toolPairingBalancedAfter, toolPairingBalancedBefore } from '@deepseek-ai/dsh-compaction';
-/** 表面区节点 0 处的 `system/message`；不存在时为 `undefined`。 */
+/** The `system/message` at surface node 0, or `undefined` without one. */
 function systemHead(session, headSeq) {
     const head = session.eventAt(headSeq);
     return head !== undefined && head.type === 'system/message' ? head : undefined;
 }
 /**
- * 官方 `selectCompactableRange` 的镜像：从首个非系统表面区节点起解析区间，保留计入计价的
- * 近期尾部，且绝不切分助手工具调用/结果配对。
+ * Mirror of the official `selectCompactableRange`: resolve the next range
+ * starting at the first non-system surface node while retaining a priced recent
+ * tail and never splitting an assistant tool-call/result pair.
  */
 export function selectCompactableRange(session, measurement, retainTokens) {
     const pricedNodes = measurement.nodes;
@@ -46,7 +52,7 @@ export function selectCompactableRange(session, measurement, retainTokens) {
         return null;
     return { start: surfaceNodes[firstIdx], end: surfaceNodes[keepFromIdx - 1] };
 }
-/** 解析某操作要替换的已平衡表面区跨度；返回 `null` 表示跳过。 */
+/** Resolve the balanced surface span an op replaces, or `null` to skip it. */
 export function resolveOpRange(session, op) {
     switch (op.kind) {
         case 'summarize-range':
@@ -60,9 +66,13 @@ export function resolveOpRange(session, op) {
     }
 }
 /**
- * 包含 `seq` 的最小工具配对平衡跨度。一个步骤可能从单条助手消息发出多个工具调用，故非该
- * 步最后一个的结果自身既不平衡前也不平衡后：向前走到最近的平衡前切口、向后走到最近的
- * 平衡后切口，二者合起来即最小的合法替换跨度。
+ * The minimal tool-pairing-balanced span containing `seq`.
+ *
+ * A step can issue several tool calls from one assistant message, so a result
+ * that is not the last of its step is neither balanced-before nor
+ * balanced-after on its own. Walk back to the nearest balanced-before cut and
+ * forward to the nearest balanced-after cut; together they form the step's
+ * assistant + all results span, which is the smallest legal replacement.
  */
 function resolveBalancedRangeContaining(session, seq) {
     const nodes = session.surface.nodes;
@@ -89,9 +99,11 @@ function resolveBalancedRangeContaining(session, seq) {
         return null;
     return { start: nodes[startIdx], end: nodes[endIdx] };
 }
+/** Resolve the balanced span a truncate op replaces. */
 function resolveToolResultRange(session, seq) {
     return resolveBalancedRangeContaining(session, seq);
 }
+/** Resolve the balanced span a dedupe op replaces (the duplicate's step). */
 function resolveDedupeRange(session, op) {
     const seq = op.seqs[op.seqs.length - 1];
     return resolveBalancedRangeContaining(session, seq);

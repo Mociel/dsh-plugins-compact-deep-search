@@ -1,8 +1,10 @@
 /**
- * 摘要区间策略：挑选要摘要的闭区间表面区跨度。
+ * Summarize-range strategy: pick the inclusive surface span to summarize.
  *
- * 区间选择完全委托官方算法（`selectCompactableRange`）；LLM 摘要本身不在这个纯层，
- * 它稍后在执行器的 `summarize()` 钩子中运行。
+ * The decision delegates to the official range-selection algorithm
+ * (`selectCompactableRange`); this module only wraps the result as a
+ * `CompressOp`. The LLM summarization itself never enters this pure layer — it
+ * runs later, in the executor's `summarize()` hook.
  *
  * @module @local/dsh-custom-compaction/strategies/summarize-range
  */
@@ -12,7 +14,11 @@ import type { TokenMeasurement } from '@deepseek-ai/dsh-token-meter'
 import type { CompressOp } from '../types.ts'
 import { selectCompactableRange } from '../range.ts'
 
-/** 基于当前计量产出摘要区间操作；不存在安全区间时返回 `[]`。 */
+/**
+ * Produce the summary-range op for the current measurement, or `[]` when no
+ * safe range exists. Purely delegates range selection to the official
+ * algorithm; never performs its own tool-call/result boundary checks.
+ */
 export function planSummarizeRange(
   session: Session,
   measurement: TokenMeasurement,

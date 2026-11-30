@@ -8,15 +8,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 6031,
+    "elapsedMs": 5920,
     "tokens": {
-      "input": 14328,
-      "output": 311,
+      "input": 14422,
+      "output": 161,
       "cacheRead": 12672,
       "cacheWrite": 0,
       "assistantMessages": 2,
       "compactionEvents": 0,
-      "prompt": 27000
+      "prompt": 27094
     },
     "answer": "ANSWER: HC-8841-QM",
     "sessionCount": 1
@@ -30,15 +30,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 4468,
+    "elapsedMs": 6177,
     "tokens": {
-      "input": 14322,
-      "output": 127,
+      "input": 14374,
+      "output": 157,
       "cacheRead": 12672,
       "cacheWrite": 0,
       "assistantMessages": 2,
       "compactionEvents": 0,
-      "prompt": 26994
+      "prompt": 27046
     },
     "answer": "ANSWER: HC-TAIL-3390-ZP",
     "sessionCount": 1
@@ -52,15 +52,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 5746,
+    "elapsedMs": 5089,
     "tokens": {
-      "input": 374,
-      "output": 261,
-      "cacheRead": 26624,
+      "input": 290,
+      "output": 95,
+      "cacheRead": 26752,
       "cacheWrite": 0,
       "assistantMessages": 2,
       "compactionEvents": 0,
-      "prompt": 26998
+      "prompt": 27042
     },
     "answer": "ANSWER: HC-MID-7712-KD",
     "sessionCount": 1
@@ -74,15 +74,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 5692,
+    "elapsedMs": 54996,
     "tokens": {
-      "input": 16879,
-      "output": 470,
-      "cacheRead": 12672,
+      "input": 16826,
+      "output": 411,
+      "cacheRead": 12800,
       "cacheWrite": 0,
       "assistantMessages": 2,
       "compactionEvents": 0,
-      "prompt": 29551
+      "prompt": 29626
     },
     "answer": "ANSWER: ALPHA-HEAD-31 | BETA-MID-5521-VX",
     "sessionCount": 1
@@ -96,15 +96,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 6237,
+    "elapsedMs": 23152,
     "tokens": {
-      "input": 485,
-      "output": 309,
-      "cacheRead": 44672,
+      "input": 12999,
+      "output": 281,
+      "cacheRead": 12800,
       "cacheWrite": 0,
-      "assistantMessages": 3,
+      "assistantMessages": 2,
       "compactionEvents": 0,
-      "prompt": 45157
+      "prompt": 25799
     },
     "answer": "ANSWER: ALPHA-11 | BETA-22 | GAMMA-33",
     "sessionCount": 1
@@ -118,15 +118,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 5165,
+    "elapsedMs": 6487,
     "tokens": {
-      "input": 803,
-      "output": 110,
-      "cacheRead": 36352,
+      "input": 17722,
+      "output": 106,
+      "cacheRead": 27904,
       "cacheWrite": 0,
       "assistantMessages": 3,
       "compactionEvents": 0,
-      "prompt": 37155
+      "prompt": 45626
     },
     "answer": "ANSWER: v9.4.2-rc1",
     "sessionCount": 1
@@ -140,15 +140,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 13387,
+    "elapsedMs": 29039,
     "tokens": {
-      "input": 3034,
-      "output": 2235,
-      "cacheRead": 57728,
+      "input": 2630,
+      "output": 3454,
+      "cacheRead": 49536,
       "cacheWrite": 0,
-      "assistantMessages": 7,
+      "assistantMessages": 6,
       "compactionEvents": 0,
-      "prompt": 60762
+      "prompt": 52166
     },
     "answer": "ANSWER: SH-TAIL-2087-NB",
     "sessionCount": 1
@@ -162,15 +162,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 20825,
+    "elapsedMs": 28050,
     "tokens": {
-      "input": 3085,
-      "output": 3805,
-      "cacheRead": 57344,
+      "input": 2997,
+      "output": 3330,
+      "cacheRead": 57856,
       "cacheWrite": 0,
       "assistantMessages": 7,
       "compactionEvents": 0,
-      "prompt": 60429
+      "prompt": 60853
     },
     "answer": "ANSWER: SH-MID-6634-PT",
     "sessionCount": 1
@@ -184,18 +184,18 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 36069,
+    "elapsedMs": 33366,
     "tokens": {
-      "input": 20090,
-      "output": 8056,
-      "cacheRead": 283136,
+      "input": 14881,
+      "output": 2376,
+      "cacheRead": 156928,
       "cacheWrite": 0,
-      "assistantMessages": 18,
+      "assistantMessages": 9,
       "compactionEvents": 0,
-      "prompt": 303226
+      "prompt": 171809
     },
     "answer": "ANSWER: 42",
-    "sessionCount": 2
+    "sessionCount": 1
   },
   {
     "arm": "off",
@@ -206,17 +206,17 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 6850,
+    "elapsedMs": 10314,
     "tokens": {
-      "input": 29943,
+      "input": 29775,
       "output": 239,
-      "cacheRead": 97152,
+      "cacheRead": 97536,
       "cacheWrite": 0,
       "assistantMessages": 6,
       "compactionEvents": 0,
-      "prompt": 127095
+      "prompt": 127311
     },
-    "answer": "ANSWER: NX-10-42",
+    "answer": "ANSWER: TOKEN: NX-10-42",
     "sessionCount": 1
   },
   {
@@ -228,15 +228,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 6015,
+    "elapsedMs": 6597,
     "tokens": {
-      "input": 16155,
-      "output": 282,
-      "cacheRead": 33920,
+      "input": 15568,
+      "output": 228,
+      "cacheRead": 34560,
       "cacheWrite": 0,
       "assistantMessages": 3,
       "compactionEvents": 0,
-      "prompt": 50075
+      "prompt": 50128
     },
     "answer": "ANSWER: AX-77-QE",
     "sessionCount": 1
@@ -250,17 +250,17 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 10886,
+    "elapsedMs": 16266,
     "tokens": {
-      "input": 17413,
-      "output": 1631,
-      "cacheRead": 58112,
+      "input": 2031,
+      "output": 1663,
+      "cacheRead": 73600,
       "cacheWrite": 0,
       "assistantMessages": 4,
       "compactionEvents": 0,
-      "prompt": 75525
+      "prompt": 75631
     },
-    "answer": "ANSWER: kubectl rollout restart deploy/api -n prod",
+    "answer": "ANSWER: DEPLOY: kubectl rollout restart deploy/api -n prod",
     "sessionCount": 1
   },
   {
@@ -272,15 +272,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 5716,
+    "elapsedMs": 7273,
     "tokens": {
-      "input": 307,
-      "output": 434,
-      "cacheRead": 13184,
+      "input": 14311,
+      "output": 268,
+      "cacheRead": 12800,
       "cacheWrite": 0,
       "assistantMessages": 2,
-      "compactionEvents": 3,
-      "prompt": 13491
+      "compactionEvents": 0,
+      "prompt": 27111
     },
     "answer": "ANSWER: HC-8841-QM",
     "sessionCount": 1
@@ -294,15 +294,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 15425,
+    "elapsedMs": 6676,
     "tokens": {
-      "input": 18480,
-      "output": 4043,
-      "cacheRead": 67328,
+      "input": 14366,
+      "output": 77,
+      "cacheRead": 12672,
       "cacheWrite": 0,
-      "assistantMessages": 6,
-      "compactionEvents": 6,
-      "prompt": 85808
+      "assistantMessages": 2,
+      "compactionEvents": 0,
+      "prompt": 27038
     },
     "answer": "ANSWER: HC-TAIL-3390-ZP",
     "sessionCount": 1
@@ -316,15 +316,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 25486,
+    "elapsedMs": 6209,
     "tokens": {
-      "input": 18503,
-      "output": 5879,
-      "cacheRead": 102272,
+      "input": 14378,
+      "output": 61,
+      "cacheRead": 12672,
       "cacheWrite": 0,
-      "assistantMessages": 9,
-      "compactionEvents": 9,
-      "prompt": 120775
+      "assistantMessages": 2,
+      "compactionEvents": 0,
+      "prompt": 27050
     },
     "answer": "ANSWER: HC-MID-7712-KD",
     "sessionCount": 1
@@ -338,15 +338,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 46717,
+    "elapsedMs": 6987,
     "tokens": {
-      "input": 22498,
-      "output": 12443,
-      "cacheRead": 152192,
+      "input": 17314,
+      "output": 251,
+      "cacheRead": 12288,
       "cacheWrite": 0,
-      "assistantMessages": 10,
-      "compactionEvents": 15,
-      "prompt": 174690
+      "assistantMessages": 2,
+      "compactionEvents": 0,
+      "prompt": 29602
     },
     "answer": "ANSWER: ALPHA-HEAD-31 | BETA-MID-5521-VX",
     "sessionCount": 1
@@ -360,15 +360,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 13076,
+    "elapsedMs": 6246,
     "tokens": {
-      "input": 2122,
-      "output": 1773,
-      "cacheRead": 36864,
+      "input": 13312,
+      "output": 130,
+      "cacheRead": 12416,
       "cacheWrite": 0,
-      "assistantMessages": 5,
-      "compactionEvents": 6,
-      "prompt": 38986
+      "assistantMessages": 2,
+      "compactionEvents": 0,
+      "prompt": 25728
     },
     "answer": "ANSWER: ALPHA-11 | BETA-22 | GAMMA-33",
     "sessionCount": 1
@@ -382,15 +382,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 11166,
+    "elapsedMs": 9625,
     "tokens": {
-      "input": 1404,
-      "output": 1388,
-      "cacheRead": 53760,
+      "input": 18322,
+      "output": 148,
+      "cacheRead": 27392,
       "cacheWrite": 0,
-      "assistantMessages": 7,
-      "compactionEvents": 12,
-      "prompt": 55164
+      "assistantMessages": 3,
+      "compactionEvents": 0,
+      "prompt": 45714
     },
     "answer": "ANSWER: v9.4.2-rc1",
     "sessionCount": 1
@@ -404,15 +404,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 18540,
+    "elapsedMs": 51061,
     "tokens": {
-      "input": 3490,
-      "output": 3149,
-      "cacheRead": 83072,
+      "input": 3340,
+      "output": 3751,
+      "cacheRead": 58240,
       "cacheWrite": 0,
-      "assistantMessages": 10,
-      "compactionEvents": 6,
-      "prompt": 86562
+      "assistantMessages": 7,
+      "compactionEvents": 0,
+      "prompt": 61580
     },
     "answer": "ANSWER: SH-TAIL-2087-NB",
     "sessionCount": 1
@@ -426,17 +426,17 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 18806,
+    "elapsedMs": 45781,
     "tokens": {
-      "input": 3614,
-      "output": 3259,
-      "cacheRead": 83584,
+      "input": 3452,
+      "output": 3776,
+      "cacheRead": 65664,
       "cacheWrite": 0,
-      "assistantMessages": 10,
-      "compactionEvents": 6,
-      "prompt": 87198
+      "assistantMessages": 8,
+      "compactionEvents": 0,
+      "prompt": 69116
     },
-    "answer": "ANSWER: SH-MID-6634-PT",
+    "answer": "ANSWER: SH-MID-6634-PT\n(Disclosure: `node scripts/dump.mjs` could not actually execute — every command in this session aborts at DSH workspace provisioning with a Windows permission error, and the repair script needs an approval channel that isn't available. The value above comes from reading the entire deterministic script: it has no inputs or I/O, and only line `i === 200` emits `MARKER: SH-MID-6634-PT`, so a run's output line would be exactly this.)",
     "sessionCount": 1
   },
   {
@@ -448,18 +448,18 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 33849,
+    "elapsedMs": 29939,
     "tokens": {
-      "input": 5832,
-      "output": 7490,
-      "cacheRead": 155520,
+      "input": 15075,
+      "output": 3094,
+      "cacheRead": 134144,
       "cacheWrite": 0,
-      "assistantMessages": 17,
-      "compactionEvents": 9,
-      "prompt": 161352
+      "assistantMessages": 8,
+      "compactionEvents": 0,
+      "prompt": 149219
     },
     "answer": "ANSWER: 42",
-    "sessionCount": 2
+    "sessionCount": 1
   },
   {
     "arm": "on",
@@ -470,15 +470,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 9035,
+    "elapsedMs": 8925,
     "tokens": {
-      "input": 1477,
-      "output": 1153,
-      "cacheRead": 28160,
+      "input": 30182,
+      "output": 274,
+      "cacheRead": 97280,
       "cacheWrite": 0,
-      "assistantMessages": 4,
-      "compactionEvents": 6,
-      "prompt": 29637
+      "assistantMessages": 6,
+      "compactionEvents": 0,
+      "prompt": 127462
     },
     "answer": "ANSWER: NX-10-42",
     "sessionCount": 1
@@ -492,15 +492,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 21694,
+    "elapsedMs": 7126,
     "tokens": {
-      "input": 20756,
-      "output": 4758,
-      "cacheRead": 97024,
+      "input": 15931,
+      "output": 241,
+      "cacheRead": 34176,
       "cacheWrite": 0,
-      "assistantMessages": 8,
-      "compactionEvents": 9,
-      "prompt": 117780
+      "assistantMessages": 3,
+      "compactionEvents": 0,
+      "prompt": 50107
     },
     "answer": "ANSWER: AX-77-QE",
     "sessionCount": 1
@@ -514,15 +514,15 @@
     "missing": [],
     "commandOk": true,
     "exitCode": 0,
-    "elapsedMs": 28884,
+    "elapsedMs": 13838,
     "tokens": {
-      "input": 22685,
-      "output": 6971,
-      "cacheRead": 209792,
+      "input": 17342,
+      "output": 1228,
+      "cacheRead": 57856,
       "cacheWrite": 0,
-      "assistantMessages": 11,
-      "compactionEvents": 6,
-      "prompt": 232477
+      "assistantMessages": 4,
+      "compactionEvents": 0,
+      "prompt": 75198
     },
     "answer": "ANSWER: DEPLOY: kubectl rollout restart deploy/api -n prod",
     "sessionCount": 1

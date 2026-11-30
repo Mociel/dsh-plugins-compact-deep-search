@@ -1,6 +1,10 @@
 /**
- * 量化层：输入 token 前后对比、前缀缓存变化与缓存权衡说明（A/B 固定按路由计价的
- * `measure().totalTokens` 维度）。
+ * Quantification layer: input-token before/after, prefix-cache change, and the
+ * cache tradeoff explanation.
+ *
+ * A/B runs fix one pricing dimension (`measure().totalTokens`, the route-priced
+ * request pressure) on both sides; the fixed `heuristicTokens` dimension is
+ * also reported per node for the shadow-price protocol.
  *
  * @module @local/dsh-custom-compaction/metrics
  */
@@ -10,17 +14,20 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { TokenSurfaceNode } from '@deepseek-ai/dsh-token-meter'
 import type { CacheObservation, CompactionMetrics, MeterFace } from './types.ts'
 
+/** Route-priced total pressure for the current surface. */
 export function totalTokens(meter: MeterFace, session: Session): number {
   return meter.measure(session).totalTokens
 }
 
+/** Detached snapshot of the current priced surface nodes. */
 export function surfaceNodes(meter: MeterFace, session: Session): readonly TokenSurfaceNode[] {
   return meter.measure(session).nodes
 }
 
 /**
- * 一次已完成替换的缓存观测。被替换的首个节点为 `shadowedRange.start`，其在
- * `beforeNodes` 中的下标即仍可命中的前缀长度。
+ * One cache observation from a completed replacement. `beforeNodes` is the
+ * priced surface captured before the pass; `shadowedRange.start` is the first
+ * replaced node, so its index in `beforeNodes` is the still-warm prefix length.
  */
 export function cacheObservation(
   beforeNodes: readonly TokenSurfaceNode[],
@@ -40,7 +47,7 @@ export function cacheObservation(
   }
 }
 
-/** 组合必需的缓存失效与节省权衡说明。 */
+/** Compose the required cache invalidation vs. savings tradeoff explanation. */
 export function buildCacheNote(unchangedPrefixTokens: number, perRoundSavingTokens: number): string {
   const invalidation = unchangedPrefixTokens
   const saving = Math.max(0, perRoundSavingTokens)
@@ -52,6 +59,7 @@ export function buildCacheNote(unchangedPrefixTokens: number, perRoundSavingToke
   ].join('; ')
 }
 
+/** Assemble the full per-pass metrics record. */
 export function buildMetrics(input: {
   sessionId: string
   beforeTokens: number

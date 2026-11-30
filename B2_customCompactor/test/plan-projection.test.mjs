@@ -1,104 +1,112 @@
 /**
- * 单元测试：`compress-plan` 投影折叠是纯的且恢复一致。
+ * Fold tests: the projection state is structural metadata, folded purely.
  *
- * 使用 Node 原生 TypeScript 类型剥离运行（无需构建）：
- *   node test/plan-projection.test.mjs
- *
- * 断言：
- *   1. 无关事件返回同一状态引用（Object.is）；
- *   2. 超大工具结果折叠出一个截断操作；
- *   3. 重复消息折叠出一个去重操作；
- *   4. `surfaceOp: replace` 会遮蔽并移除指向被替换跨度的操作；
- *   5. 重放同一日志折叠出逐字节一致的计划（恢复一致性）。
+ * Runs against the built `lib/` so it also verifies the shipped artifact.
  */
-
 import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
 import { applyCompressPlan, initCompressPlanState } from '../lib/plan-fold.js'
+import { rereadPins } from '../lib/metadata.js'
 
-const CONFIG = {
-  enableTruncate: true,
-  enableDedupe: true,
-  truncate: { maxChars: 60, headChars: 20, tailChars: 20 },
-  dedupe: { minDuplicateChars: 8 },
+/** Minimal durable event. */
+function event(type, seq, data, extra = {}) {
+  return { type, seq, data, ...extra }
 }
 
-function text(content) {
-  return [{ type: 'text', text: content }]
+/** A tool call/result pair for a read of `path`. */
+function readPair(callId, seqCall, seqResult, path, turn, text) {
+  return [
+    event('tool/call', seqCall, { turn, step: 1, callId, name: 'read', arguments: JSON.stringify({ path }) }),
+    event('tool/result', seqResult, { turn, step: 1, message: { role: 'tool', toolCallId: callId, content: [{ type: 'text', text }] } }),
+  ]
 }
 
-function msg(role, content, extra = {}) {
-  return { role, content: text(content), ...extra }
+/** Fold a list of events. */
+function fold(events) {
+  let state = initCompressPlanState()
+  for (const item of events) state = applyCompressPlan(state, item)
+  return state
 }
 
-function ev(type, seq, data, surfaceOp) {
-  const event = { type, seq, time: 0, data }
-  if (surfaceOp !== undefined) event.surfaceOp = surfaceOp
-  return event
-}
+test('records turns, node sizes and resource keys', () => {
+  const big = 'x'.repeat(5000)
+  const state = fold([
+    event('turn/start', 1, { turn: 1 }),
+    ...readPair('c1', 2, 3, 'data/a.log', 1, big),
+    event('turn/start', 4, { turn: 2 }),
+    event('assistant/message', 5, { turn: 2, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } }),
+  ])
+  const meta = state.metadata
+  assert.equal(meta.schemaVersion, 3)
+  assert.equal(meta.turnCount, 2)
+  assert.equal(meta.nodes.length, 2)
+  assert.deepEqual(meta.nodes.map((node) => node.seq), [3, 5])
+  assert.equal(meta.nodes[0].kind, 'tool-result')
+  assert.equal(meta.nodes[0].resourceKey, 'read:data/a.log')
+  assert.equal(meta.nodes[0].chars, 5000)
+  assert.equal(meta.nodes[1].kind, 'assistant-message')
+  assert.equal(meta.occurrences['read:data/a.log'].length, 1)
+  assert.equal(meta.resourceReadCounts['read:data/a.log'], 1)
+  assert.deepEqual(meta.pinnedResourceKeys, [], 'one read does not pin')
+})
 
-const events = [
-  ev('turn/start', 0, { turn: 1 }),
-  ev('system/message', 1, { turn: 1, step: 1, message: msg('system', 'You are a coding agent.') }, 'append'),
-  // 注意：`user/message` 的 data 即消息本身；只有 assistant/tool 将其包在 `{ message }` 中。
-  ev('user/message', 2, msg('user', 'Please fix the login bug and report the exact error string.'), 'append'),
-  ev('assistant/message', 3, {
-    turn: 1, step: 1,
-    message: {
-      role: 'assistant',
-      content: [{ type: 'tool-call', id: 'c1', name: 'bash', arguments: '{"cmd":"cat /var/log/app.log"}' }],
-    },
-  }, 'append'),
-  ev('tool/result', 4, {
-    turn: 1, step: 1,
-    message: { role: 'tool', source: { kind: 'tool', callId: 'c1' }, toolCallId: 'c1', content: text('A'.repeat(500)) },
-  }, 'append'),
-  // 与 seq 2 内容重复（格式不同）——应对 seq 2 去重。
-  ev('user/message', 5, msg('user', 'Please fix the login bug and report the exact error string.'), 'append'),
-  // 一次压缩替换工具配对 [3,4]：针对 seq 4 的截断操作必须消失。
-  ev('user/message', 6, msg('user', '[checkpoint]'), { op: 'replace', startSeq: 3, endSeq: 4 }),
-  ev('turn/end', 7, { turn: 1, reason: { kind: 'completed' } }),
-]
+test('a resource read again in a later turn pins its newest copy', () => {
+  const state = fold([
+    event('turn/start', 1, { turn: 1 }),
+    ...readPair('c1', 2, 3, 'data/a.log', 1, 'first'),
+    event('turn/start', 4, { turn: 2 }),
+    ...readPair('c2', 5, 6, 'data/a.log', 2, 'second'),
+  ])
+  const pins = rereadPins(state.metadata)
+  assert.deepEqual(Object.keys(pins), ['read:data/a.log'])
+  assert.equal(pins['read:data/a.log'], 6, 'the newest copy is pinned, the earlier one stays foldable')
+  assert.deepEqual(state.metadata.pinnedResourceKeys, ['read:data/a.log'])
+})
 
-// 折叠一次
-let state = initCompressPlanState()
-for (const event of events) state = applyCompressPlan(state, event, CONFIG)
+test('a second read pins the key even inside one user turn', () => {
+  // Turn-based pinning used to miss this: a single-turn task re-reading a file
+  // never crossed a turn boundary, so nothing was pinned and the fresh copy was
+  // folded away on the next step.
+  const state = fold([
+    event('turn/start', 1, { turn: 1 }),
+    ...readPair('c1', 2, 3, 'data/a.log', 1, 'first'),
+    event('assistant/message', 4, { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: 'step 1' }] } }),
+    ...readPair('c2', 5, 6, 'data/a.log', 1, 'second'),
+  ])
+  assert.equal(state.metadata.resourceReadCounts['read:data/a.log'], 2)
+  assert.deepEqual(state.metadata.pinnedResourceKeys, ['read:data/a.log'])
+  assert.equal(rereadPins(state.metadata)['read:data/a.log'], 6)
+})
 
-// 断言
-const truncateOps = state.ops.filter((op) => op.kind === 'truncate-tool-output')
-const dedupeOps = state.ops.filter((op) => op.kind === 'dedupe')
+test('a replacement keeps the read ledger and counts the compaction', () => {
+  const state = fold([
+    event('turn/start', 1, { turn: 1 }),
+    ...readPair('c1', 2, 3, 'data/a.log', 1, 'payload'),
+    event('user/message', 7, { role: 'user', content: [{ type: 'text', text: 'summary node' }] }, {
+      surfaceOp: { op: 'replace', startSeq: 3, endSeq: 3 },
+    }),
+  ])
+  const meta = state.metadata
+  assert.equal(meta.lastCompactedSeq, 3)
+  assert.equal(meta.cursorSeq, 3)
+  assert.equal(meta.nodes.length, 0, 'nodes at or before the replaced range leave the surface')
+  assert.equal(meta.resourceReadCounts['read:data/a.log'], 1, 'the ledger is not pruned with the nodes')
+  assert.equal(meta.compactionCount, 1)
+  assert.equal(meta.foldedResourceCounts['read:data/a.log'], 1)
+})
 
-// 1. 无关事件返回同一引用
-let s = initCompressPlanState()
-const afterTurnStart = applyCompressPlan(s, events[0], CONFIG)
-assert.strictEqual(afterTurnStart, s, 'turn/start must return the same state reference')
+test('an irrelevant event keeps the state reference', () => {
+  const state = fold([event('turn/start', 1, { turn: 1 })])
+  const same = applyCompressPlan(state, event('turn/end', 2, { turn: 1, reason: { kind: 'completed' } }))
+  assert.equal(same, state)
+})
 
-// 2. 截断操作先被折叠，随后被 replace [3,4] 遮蔽掉
-assert.strictEqual(truncateOps.length, 0, `expected 0 truncate ops after replacement, got ${truncateOps.length}`)
-
-// 3. 去重操作存活（它指向 [2,5]，在被替换跨度之外）
-assert.strictEqual(dedupeOps.length, 1, `expected 1 dedupe op, got ${dedupeOps.length}`)
-if (dedupeOps.length === 1) {
-  assert.deepStrictEqual(dedupeOps[0].seqs, [2, 5])
-  assert.strictEqual(dedupeOps[0].keep, 2)
-}
-
-// 4. 中间检查：替换之前截断操作确实存在
-let mid = initCompressPlanState()
-for (const event of events.slice(0, 5)) mid = applyCompressPlan(mid, event, CONFIG)
-assert.strictEqual(
-  mid.ops.filter((op) => op.kind === 'truncate-tool-output').length,
-  1,
-  'expected 1 truncate op before the replacement',
-)
-
-// 5. 恢复一致性：重新折叠并逐字节比较
-let replayed = initCompressPlanState()
-for (const event of events) replayed = applyCompressPlan(replayed, event, CONFIG)
-assert.strictEqual(
-  JSON.stringify(replayed),
-  JSON.stringify(state),
-  'resumed replay must fold the byte-identical plan',
-)
-
-console.log('PASS plan-projection.test.mjs')
-console.log(`  final plan ops: ${JSON.stringify(state.ops)}`)
+test('replaying the same log folds byte-identical metadata', () => {
+  const events = [
+    event('turn/start', 1, { turn: 1 }),
+    ...readPair('c1', 2, 3, 'data/a.log', 1, 'x'.repeat(4500)),
+    event('turn/start', 4, { turn: 2 }),
+    ...readPair('c2', 5, 6, 'data/a.log', 2, 'y'.repeat(4500)),
+  ]
+  assert.deepEqual(fold(events).metadata, fold(events).metadata)
+})

@@ -1,7 +1,9 @@
 /**
- * 截断策略：把过大的工具输出折叠为头 + 尾窗口。
+ * Truncate strategy: collapse oversized tool outputs to a head + tail window.
  *
- * 所有函数均为纯函数：输入事件与确定性文本窗口，输出 `CompressOp[]`。
+ * Every function here is pure — inputs `(events, config)` (or `(event, config)`)
+ * and a deterministic text window, output `CompressOp[]`. No clock, randomness,
+ * LLM, or context access.
  *
  * @module @local/dsh-custom-compaction/strategies/truncate
  */
@@ -10,6 +12,7 @@ import type { ContentBlock, ToolResultMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { CompressOp, TruncateStrategyConfig } from '../types.ts'
 
+/** Join the text blocks of a message's content into one string. */
 export function blocksText(content: readonly ContentBlock[] | undefined): string {
   if (content === undefined) return ''
   let out = ''
@@ -19,7 +22,7 @@ export function blocksText(content: readonly ContentBlock[] | undefined): string
   return out
 }
 
-/** `tool/result` 事件的文本内容；其他事件返回 `null`。 */
+/** Text content of a `tool/result` event, or `null` for any other event. */
 export function toolResultText(event: SessionEvent): string | null {
   if (event.type !== 'tool/result') return null
   const message = event.data.message as ToolResultMessage
@@ -27,7 +30,8 @@ export function toolResultText(event: SessionEvent): string | null {
 }
 
 /**
- * 确定性截断：保留头部 `head` 与尾部 `tail` 个字符，并为被省略的中间部分插入一条稳定标记。
+ * Deterministic truncation: keep `head` leading and `tail` trailing characters
+ * and insert a single stable marker for the elided middle.
  */
 export function truncateText(text: string, head: number, tail: number): string {
   if (text.length <= head + tail) return text
@@ -37,7 +41,7 @@ export function truncateText(text: string, head: number, tail: number): string {
   return `${headText}\n…[${elided} chars truncated]…\n${tailText}`
 }
 
-/** 针对超出 `maxChars` 的工具结果生成一个截断操作，否则返回 `null`。 */
+/** One truncation op for a tool result that exceeds `maxChars`, else `null`. */
 export function truncateOpFor(event: SessionEvent, config: TruncateStrategyConfig): CompressOp | null {
   if (event.type !== 'tool/result') return null
   const text = toolResultText(event)
@@ -51,8 +55,9 @@ export function truncateOpFor(event: SessionEvent, config: TruncateStrategyConfi
 }
 
 /**
- * 扫描完整事件列表，按表面区顺序返回全部截断操作（增量投影折叠的参照批量形式，二者共用
- * `truncateOpFor`）。
+ * Scan a full event list and return every truncation op in surface order.
+ * Reference (batch) form of the incremental projection fold; both share
+ * {@link truncateOpFor}.
  */
 export function planTruncate(
   events: readonly SessionEvent[],
