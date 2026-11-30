@@ -117,6 +117,9 @@ dsh web --patch ./B2_customCompactor/ab/compaction.on.patch.yml    # 开启：�
   `outlineRevisions`。提交空修订会重新提问，而不是让这次调用失败。
 - **自我反思。** 审查器检查引用覆盖率、悬空标记、伪造来源与无支撑断言；发现的问题交回撰写器整篇重写，
   轮数由 `maxReviewRounds` 限制。
+- **输出语言。** `reportLanguage`（`auto` / `zh` / `en`，默认 `auto`）会往规划器、工作者、撰写器的
+  prompt 各追加一行语言指令，按提问的 CJK/拉丁字符比例判定。角色 prompt 本身是英文，缺了这行中文提问
+  会得到英文报告；`zh` / `en` 可强制指定。
 
 测试：`node B3_subagentDeepResearch/test/isolation.test.mjs` 与
 `node B3_subagentDeepResearch/test/pipeline.test.mjs`。

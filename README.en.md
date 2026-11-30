@@ -126,6 +126,9 @@ savings plus the two attributed information-loss cases in `bench/loss-cases.md`.
   instead of failing the call.
 - **Self-reflection.** The reviewer checks citation coverage, dangling markers, fabricated sources and
   unsupported claims; findings go back to the writer for a full rewrite, bounded by `maxReviewRounds`.
+- **Output language.** `reportLanguage` (`auto` | `zh` | `en`, default `auto`) appends one directive line to
+  the planner, worker and writer prompts, chosen from the request's CJK/Latin balance. The role prompts are
+  English, so without it a Chinese question comes back as an English report; `zh`/`en` pins the language.
 
 Tests: `node B3_subagentDeepResearch/test/isolation.test.mjs` and
 `node B3_subagentDeepResearch/test/pipeline.test.mjs`.
