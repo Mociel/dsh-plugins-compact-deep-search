@@ -1,0 +1,10 @@
+# 一键切换：开启上下文压缩（发布默认值）。
+#
+#   dsh web --patch ./B2_customCompactor/ab/compaction.on.patch.yml
+#
+# `auto: true` 会安装 `agent/pre-step` 执行器，于是每个步骤前都会把策略计划应用到会话
+# 表面区。与 `compaction.off.patch.yml` 做 diff：只有此键变化，正因如此这一对才是真正的
+# A/B，而非两套不同配置。
+- id: custom-compaction
+  config:
+    auto: true

@@ -1,0 +1,44 @@
+{
+  "name": "@local/dsh-custom-compaction",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Pluggable multi-strategy context compaction (tool-output truncation, duplicate dedup, history summarization) built on the official BasicCompactionEngine seam.",
+  "license": "MIT",
+  "author": "Yang Xia <mociel_2760@126.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mociel/dsh-plugins-compact-deep-search.git",
+    "directory": "B2_customCompactor"
+  },
+  "homepage": "https://github.com/Mociel/dsh-plugins-compact-deep-search/tree/main/B2_customCompactor#readme",
+  "bugs": {
+    "url": "https://github.com/Mociel/dsh-plugins-compact-deep-search/issues"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "bench",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "README.en.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

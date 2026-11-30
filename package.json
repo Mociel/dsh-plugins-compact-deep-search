@@ -1,0 +1,81 @@
+{
+  "name": "dsh-plugins-compact-deep-search",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "Yang Xia <mociel_2760@126.com>",
+  "description": "Installable DSH plugin set: a web search tool, multi-strategy context compaction, and a host-orchestrated deep-research pipeline.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mociel/dsh-plugins-compact-deep-search.git"
+  },
+  "homepage": "https://github.com/Mociel/dsh-plugins-compact-deep-search#readme",
+  "bugs": {
+    "url": "https://github.com/Mociel/dsh-plugins-compact-deep-search/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "context-compaction",
+    "deep-research",
+    "web-search"
+  ],
+  "files": [
+    "LICENSE",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "scripts",
+    "A1_webSearcher/lib",
+    "A1_webSearcher/src",
+    "A1_webSearcher/locale",
+    "A1_webSearcher/cordis.patch.yml",
+    "A1_webSearcher/package.json",
+    "A1_webSearcher/README.md",
+    "A1_webSearcher/README.en.md",
+    "A1_webSearcher/tsconfig.json",
+    "B2_customCompactor/lib",
+    "B2_customCompactor/src",
+    "B2_customCompactor/locale",
+    "B2_customCompactor/ab",
+    "B2_customCompactor/bench",
+    "B2_customCompactor/test",
+    "B2_customCompactor/cordis.patch.yml",
+    "B2_customCompactor/package.json",
+    "B2_customCompactor/README.md",
+    "B2_customCompactor/README.en.md",
+    "B2_customCompactor/build.mjs",
+    "B2_customCompactor/tsconfig.json",
+    "B3_subagentDeepResearch/lib",
+    "B3_subagentDeepResearch/locale",
+    "B3_subagentDeepResearch/src",
+    "B3_subagentDeepResearch/test",
+    "B3_subagentDeepResearch/bench",
+    "B3_subagentDeepResearch/cordis.patch.yml",
+    "B3_subagentDeepResearch/package.json",
+    "B3_subagentDeepResearch/README.md",
+    "B3_subagentDeepResearch/README.en.md",
+    "B3_subagentDeepResearch/tsconfig.json",
+    "B3_subagentDeepResearch/build.mjs",
+    "B3_subagentDeepResearch/icon.svg"
+  ],
+  "scripts": {
+    "test": "node scripts/test.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "bench": "node B2_customCompactor/bench/runner.mjs",
+    "test:live": "node B2_customCompactor/bench/live/run.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "verify": "node scripts/deploy.mjs --verify-only"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "testedCommit": "2e39e70496aa02986ca6a820c5d497e816b69d7e"
+  }
+}

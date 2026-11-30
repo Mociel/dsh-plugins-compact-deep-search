@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Deep research pipeline",
+    "description": "Host-orchestrated deep research: one planner subagent outlines 3-5 sections, isolated worker subagents search in parallel, and a tool-less writer aggregates their summaries into a cited Markdown report that a reviewer fact-checks before delivery."
+  }
+}

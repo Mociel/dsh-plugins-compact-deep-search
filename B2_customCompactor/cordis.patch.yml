@@ -1,0 +1,14 @@
+# 插入多策略压缩 Host 插件。它继承官方 BasicCompactionEngine，因此也提供
+# `ctx.compaction`（内置 /compact 命令继续可用），并新增纯 `compress-plan` 会话投影与
+# agent/pre-step 执行器。
+#
+# A/B 开关：
+#   * 强开关（完全卸载）：给下面这行加上 `disabled: true`。
+#   * 弱开关（已加载但不自动触发）：设置 `config.auto: false`——手动 `/compact` 仍会执行
+#     同一套多策略计划。
+- insert:
+    - id: custom-compaction
+      name: '@local/dsh-custom-compaction'
+      config:
+        auto: true
+        strategies: ['truncate', 'dedupe', 'summarize']

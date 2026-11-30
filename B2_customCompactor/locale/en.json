@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Multi-strategy context compaction",
+    "description": "Pluggable multi-strategy context compaction built on the official BasicCompactionEngine: truncate oversized tool outputs, merge repeated messages, and summarize history. The decision is a pure session projection that folds byte-identically on resume; execution runs through the official compactSurfaceRegion transaction. Ships a deterministic A/B benchmark reporting fact recall and information-loss attribution."
+  }
+}

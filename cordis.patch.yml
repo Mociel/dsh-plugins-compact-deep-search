@@ -1,0 +1,40 @@
+# 整仓插件包：安装本仓库一次，即得到它装配的全部插件。
+#
+# 这里用包内的构建产物路径（`./<plugin>/lib/index.js`）而不是包名来指定模块：
+# 从 git 安装的插件包会被打包成一个目录，运行时真正存在的就是这些相对路径。
+# 每个插件目录也各自保留 `cordis.patch.yml`，所以可以用
+# `github:<repo>#path:<plugin>` 单独安装其中一个。
+#
+# 行或它的 config 变化时，请同步修改各插件目录下的补丁文件。整套安装与单插件安装
+# 会插入相同 id 的行，二者选其一即可。
+#
+# compaction 这一行是 A/B 实验要切换的对象：`B2_customCompactor/ab/` 下的覆盖补丁
+# 以 `custom-compaction` 为目标，只改 `config.auto`，因此已安装的插件包无需重装即可切换。
+- insert:
+    - id: web-searcher
+      name: './A1_webSearcher/lib/index.js'
+
+    - id: custom-compaction
+      name: './B2_customCompactor/lib/index.js'
+      config:
+        auto: true
+        strategies: ['truncate', 'dedupe', 'summarize']
+
+    # B3 的工具隔离在代码层实现（tools/execute 允许清单），因此这一行不需要
+    # Agent Preset 行，也不需要 preset 注册表配置。
+    - id: deep-research
+      name: './B3_subagentDeepResearch/lib/index.js'
+      config:
+        minSubtopics: 3
+        maxSubtopics: 5
+        maxConcurrent: 5
+        maxWorkerRetries: 2
+        requirePlanApproval: true
+        maxPlanRevisions: 3
+        enableReview: true
+        maxReviewRounds: 2
+        verifyCitations: true
+        citationTimeoutMs: 8000
+        reportTargetWords: 1200
+        workerAllowedTools: ['web_search', 'web_fetch']
+        logFile: ''

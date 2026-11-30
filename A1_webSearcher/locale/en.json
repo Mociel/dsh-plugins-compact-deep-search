@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Web search",
+    "description": "Registers the web_searcher tool: returns up to three search results and writes each turn's event sequence to the terminal log."
+  }
+}

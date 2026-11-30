@@ -1,0 +1,13 @@
+# 一键切换：关闭上下文压缩。
+#
+# 这是覆盖层而非新增行：它瞄准已安装插件包插入的 `custom-compaction` 行，只改一个键。
+# 运行前应用：
+#
+#   dsh web --patch ./B2_customCompactor/ab/compaction.off.patch.yml
+#
+# `auto: false` 仍保留纯 `compress-plan` 会话投影注册（它无模型、从不触碰上下文），且不
+# 安装 `agent/pre-step` 执行器，因此不会有任何替换。与 `compaction.on.patch.yml` 对比：
+# 两个文件仅此键不同。
+- id: custom-compaction
+  config:
+    auto: false

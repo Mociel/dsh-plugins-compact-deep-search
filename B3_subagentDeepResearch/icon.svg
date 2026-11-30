@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Deep research pipeline">
+  <title>Deep research pipeline</title>
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M9 7h6M9 7v6M9 25h6M9 25v-6M23 16H15"/>
+    <path d="M17 7h0M17 25h0"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="6" cy="7" r="3"/>
+    <circle cx="6" cy="25" r="3"/>
+    <circle cx="17" cy="7" r="2.2"/>
+    <circle cx="17" cy="25" r="2.2"/>
+    <circle cx="26" cy="16" r="3"/>
+  </g>
+</svg>

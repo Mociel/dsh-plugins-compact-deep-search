@@ -1,0 +1,47 @@
+{
+  "name": "@local/dsh-deep-research",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Host-orchestrated deep-research pipeline: one planner subagent writes a 3-5 section outline, N isolated worker subagents search in parallel, and a tool-less writer aggregates their summaries into a Markdown report with verified references.",
+  "license": "MIT",
+  "author": "Yang Xia <mociel_2760@126.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mociel/dsh-plugins-compact-deep-search.git",
+    "directory": "B3_subagentDeepResearch"
+  },
+  "homepage": "https://github.com/Mociel/dsh-plugins-compact-deep-search/tree/main/B3_subagentDeepResearch#readme",
+  "bugs": {
+    "url": "https://github.com/Mociel/dsh-plugins-compact-deep-search/issues"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "bench",
+    "test",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "README.en.md",
+    "icon.svg"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('lib', { recursive: true, force: true })\""
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "testedCommit": "2e39e70496aa02986ca6a820c5d497e816b69d7e"
+  }
+}

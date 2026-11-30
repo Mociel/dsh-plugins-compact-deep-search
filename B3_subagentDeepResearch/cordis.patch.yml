@@ -1,0 +1,22 @@
+# B3_subagentDeepResearch 的插件包层，可独立安装：
+#
+#   dsh plugin --profile web add github:Mociel/dsh-plugins-compact-deep-search#path:B3_subagentDeepResearch
+#
+# 工具隔离在代码中强制（`tools/execute` 守卫）；不需要 Agent Preset，因此本补丁只有一行。
+- insert:
+    - id: deep-research
+      name: './lib/index.js'
+      config:
+        minSubtopics: 3
+        maxSubtopics: 5
+        maxConcurrent: 5
+        maxWorkerRetries: 2
+        requirePlanApproval: true
+        maxPlanRevisions: 3
+        enableReview: true
+        maxReviewRounds: 2
+        verifyCitations: true
+        citationTimeoutMs: 8000
+        reportTargetWords: 1200
+        workerAllowedTools: ['web_search', 'web_fetch']
+        logFile: ''

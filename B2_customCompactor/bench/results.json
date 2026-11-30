@@ -1,0 +1,203 @@
+{
+  "report": [
+    {
+      "id": "longctx-01",
+      "category": "long-context-fact-recall",
+      "harmful": false,
+      "beforeTokens": 844,
+      "afterTokens": 121,
+      "saved": 723,
+      "savedRatio": 0.8566350710900474,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.10526315789473684,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "longctx-02",
+      "category": "long-context-fact-recall",
+      "harmful": false,
+      "beforeTokens": 1057,
+      "afterTokens": 87,
+      "saved": 970,
+      "savedRatio": 0.9176915799432356,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.15151515151515152,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "longctx-03",
+      "category": "long-context-fact-recall",
+      "harmful": false,
+      "beforeTokens": 924,
+      "afterTokens": 80,
+      "saved": 844,
+      "savedRatio": 0.9134199134199135,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.22857142857142856,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "longctx-04",
+      "category": "long-context-fact-recall",
+      "harmful": false,
+      "beforeTokens": 744,
+      "afterTokens": 80,
+      "saved": 664,
+      "savedRatio": 0.8924731182795699,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.17647058823529413,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "aggregate-01",
+      "category": "multi-file-aggregation",
+      "harmful": false,
+      "beforeTokens": 96,
+      "afterTokens": 96,
+      "saved": 0,
+      "savedRatio": 0,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.25,
+      "lost": [],
+      "truncateOps": 0,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "aggregate-02",
+      "category": "multi-file-aggregation",
+      "harmful": false,
+      "beforeTokens": 76,
+      "afterTokens": 76,
+      "saved": 0,
+      "savedRatio": 0,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.2631578947368421,
+      "lost": [],
+      "truncateOps": 0,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "aggregate-03-harmful",
+      "category": "multi-file-aggregation",
+      "harmful": true,
+      "beforeTokens": 880,
+      "afterTokens": 101,
+      "saved": 779,
+      "savedRatio": 0.8852272727272728,
+      "baselineCoverage": 1,
+      "coverage": 0,
+      "similarity": 0.03636363636363636,
+      "lost": [
+        "curl -X POST https://api.example.com/v1/orders"
+      ],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": true
+    },
+    {
+      "id": "toolout-01",
+      "category": "tool-output-dependent",
+      "harmful": false,
+      "beforeTokens": 1301,
+      "afterTokens": 81,
+      "saved": 1220,
+      "savedRatio": 0.9377401998462721,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.15789473684210525,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "toolout-02-harmful",
+      "category": "tool-output-dependent",
+      "harmful": true,
+      "beforeTokens": 246,
+      "afterTokens": 70,
+      "saved": 176,
+      "savedRatio": 0.7154471544715447,
+      "baselineCoverage": 1,
+      "coverage": 0,
+      "similarity": 0.07142857142857142,
+      "lost": [
+        "bottleneck is the string builder"
+      ],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "toolout-03",
+      "category": "tool-output-dependent",
+      "harmful": false,
+      "beforeTokens": 1175,
+      "afterTokens": 80,
+      "saved": 1095,
+      "savedRatio": 0.9319148936170213,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.25,
+      "lost": [],
+      "truncateOps": 1,
+      "dedupeOps": 0,
+      "summarized": false
+    },
+    {
+      "id": "dedupe-01-safe",
+      "category": "tool-output-dependent",
+      "harmful": false,
+      "beforeTokens": 81,
+      "afterTokens": 81,
+      "saved": 0,
+      "savedRatio": 0,
+      "baselineCoverage": 1,
+      "coverage": 1,
+      "similarity": 0.24324324324324326,
+      "lost": [],
+      "truncateOps": 0,
+      "dedupeOps": 0,
+      "summarized": false
+    }
+  ],
+  "success": 9,
+  "totalBefore": 7424,
+  "totalAfter": 953,
+  "losses": [
+    {
+      "id": "aggregate-03-harmful",
+      "category": "multi-file-aggregation",
+      "lost": [
+        "curl -X POST https://api.example.com/v1/orders"
+      ]
+    },
+    {
+      "id": "toolout-02-harmful",
+      "category": "tool-output-dependent",
+      "lost": [
+        "bottleneck is the string builder"
+      ]
+    }
+  ]
+}

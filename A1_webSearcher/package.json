@@ -1,0 +1,49 @@
+{
+  "name": "@local/dsh-web-searcher",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Registers a web search tool that returns the top three results and prints each turn's event sequence to the terminal log.",
+  "license": "MIT",
+  "author": "Yang Xia <mociel_2760@126.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mociel/dsh-plugins-compact-deep-search.git",
+    "directory": "A1_webSearcher"
+  },
+  "homepage": "https://github.com/Mociel/dsh-plugins-compact-deep-search/tree/main/A1_webSearcher#readme",
+  "bugs": {
+    "url": "https://github.com/Mociel/dsh-plugins-compact-deep-search/issues"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    },
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "README.en.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "node -e \"fs.rmSync('lib', { recursive: true, force: true })\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "testedCommit": "2e39e70496aa02986ca6a820c5d497e816b69d7e"
+  }
+}
