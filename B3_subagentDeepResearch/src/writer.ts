@@ -13,6 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { distinct, normalizeUrl } from './citations.ts'
 import type { ResearchLog } from './log.ts'
+import { languageDirective, type OutputLanguage } from './language.ts'
 import { runChild } from './subagents.ts'
 import { sumUsage } from './usage.ts'
 import { DRAFT_SCHEMA, type Digest, type Outline, type TokenTotals } from './types.ts'
@@ -33,6 +34,8 @@ export interface CitationEntry {
 export interface WriteOptions {
   /** 用户的研究请求，原文照传。 */
   readonly question: string
+  /** 正文语言：追加到 prompt，避免英文指令导致英文输出。 */
+  readonly language: OutputLanguage
   /** 已获接受的提纲，用于章节顺序与标题。 */
   readonly outline: Outline
   /** 成功的工作者摘要。 */
@@ -117,6 +120,7 @@ function writerPrompt(options: WriteOptions): string {
   const lines = [
     'Role: writer. Assemble the final report from the research digests below; you cannot look anything up. You have no usable tools: any tool call is rejected by the host.',
     '',
+    languageDirective(options.language),
     `Research request: ${options.question}`,
     '',
     `Report thesis: ${options.outline.thesis}`,

@@ -59,6 +59,11 @@ export interface Config {
   readonly citationTimeoutMs: number
   /** 目标报告长度，单位为词。 */
   readonly reportTargetWords: number
+  /**
+   * 正文语言：`auto` 跟随提问，`zh` / `en` 强制指定。
+   * 提示词本身是英文，缺少这一项时所有角色都会用英文作答。
+   */
+  readonly reportLanguage: string
   /** 可选的记录文件；为空则禁用。 */
   readonly logFile: string
   /** 可选的报告保存目录；为空时仅当传入 `saveTo` 才保存。 */
@@ -99,6 +104,7 @@ export const Config: z<Config> = z.object({
   verifyCitations: z.boolean().default(true),
   citationTimeoutMs: z.number().step(1).min(1000).default(8000),
   reportTargetWords: z.number().step(1).min(400).default(1200),
+  reportLanguage: z.string().default('auto'),
   logFile: z.string().default(''),
   outputDir: z.string().default(''),
   // `.default(undefined)`：schemastery 会为对象 schema 隐式补上 `{}` 默认值，
@@ -166,6 +172,7 @@ function settingsOf(config: Config, args: ToolArgs): PipelineSettings {
     verifyCitations: config.verifyCitations,
     citationTimeoutMs: config.citationTimeoutMs,
     reportTargetWords: config.reportTargetWords,
+    reportLanguage: config.reportLanguage,
   }
 }
 

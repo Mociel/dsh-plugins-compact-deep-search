@@ -8,6 +8,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ResearchLog } from './log.ts'
+import { languageDirective, type OutputLanguage } from './language.ts'
 import { runChild } from './subagents.ts'
 import { sumUsage, finalAssistantText } from './usage.ts'
 import { OUTLINE_SCHEMA, type Outline, type Subtopic, type TokenTotals } from './types.ts'
@@ -16,6 +17,8 @@ import { OUTLINE_SCHEMA, type Outline, type Subtopic, type TokenTotals } from '.
 export interface PlannerOptions {
   /** 用户的研究请求，原文照传。 */
   readonly question: string
+  /** 正文语言：追加到 prompt，避免英文指令导致英文输出。 */
+  readonly language: OutputLanguage
   /** 章节数下限。 */
   readonly minSections: number
   /** 章节数上限。 */
@@ -54,6 +57,7 @@ function plannerPrompt(options: PlannerOptions, desired: number, correction?: st
     `Research request: ${options.question}`,
     '',
     `Produce a research outline of exactly ${desired} sections (allowed range ${options.minSections}-${options.maxSections}).`,
+    languageDirective(options.language),
     '',
     'Rules:',
     `- Section ids are "s1" through "s${desired}", in report order.`,

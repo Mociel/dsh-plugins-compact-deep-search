@@ -13,6 +13,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { validateCitations } from './citations.ts'
 import { runFanout } from './executor.ts'
 import { setDenialSink } from './isolation.ts'
+import { resolveOutputLanguage } from './language.ts'
 import type { ResearchLog } from './log.ts'
 import { planOutline } from './planner.ts'
 import { reviewDraft } from './reviewer.ts'
@@ -79,6 +80,8 @@ export interface PipelineSettings {
   readonly citationTimeoutMs: number
   /** 目标报告长度。 */
   readonly reportTargetWords: number
+  /** 正文语言：`auto` 跟随提问，`zh` / `en` 强制指定。 */
+  readonly reportLanguage: string
 }
 
 /** 单次流水线调用需要的全部输入。 */
@@ -300,6 +303,9 @@ export async function runPipeline(
   signal?: AbortSignal,
 ): Promise<PipelineResult> {
   const { settings, log } = request
+  // One language for every prose-producing role. The role prompts are English,
+  // so without this directive a Chinese request yields an English report.
+  const language = resolveOutputLanguage(settings.reportLanguage, request.question)
   const startedAt = Date.now()
 
   // 隔离守卫产生的拒绝行应进入本次运行的记录。
@@ -314,6 +320,7 @@ export async function runPipeline(
 
   let plannerRun = await planOutline(ctx, agent, {
     question: request.question,
+    language,
     minSections: settings.minSubtopics,
     maxSections: settings.maxSubtopics,
     ...settings.routes.planner === undefined ? {} : { agentOptions: settings.routes.planner },
@@ -350,6 +357,7 @@ export async function runPipeline(
       log.info(`pipeline: re-planning (revision ${revisions}/${settings.maxPlanRevisions})`)
       plannerRun = await planOutline(ctx, agent, {
         question: request.question,
+        language,
         minSections: settings.minSubtopics,
         maxSections: settings.maxSubtopics,
         feedback: decision.feedback,
@@ -367,6 +375,7 @@ export async function runPipeline(
   const fanoutStarted = Date.now()
   const workers = await runFanout(ctx, agent, {
     question: request.question,
+    language,
     subtopics: outline.subtopics,
     allowedTools: settings.workerAllowedTools,
     searchTool: settings.searchTool,
@@ -392,6 +401,7 @@ export async function runPipeline(
 
   let writeRun = await writeWithRetry(ctx, agent, {
     question: request.question,
+    language,
     outline,
     digests,
     table,
@@ -441,6 +451,7 @@ export async function runPipeline(
       }
       const rewritten = await tryWrite(ctx, agent, {
         question: request.question,
+        language,
         outline,
         digests,
         table,

@@ -181,6 +181,7 @@ overlay 至少要包含：账号 / 模型路由（headless profile 默认关闭�
 | `enableReview` / `maxReviewRounds` | true / 2 | 自省复核开关与轮数上限 |
 | `verifyCitations` / `citationTimeoutMs` | true / 8000 | 引用可达性探测（HEAD→GET）与超时；关闭后 `reachable` 恒为 0，仅保留来源可溯口径 |
 | `reportTargetWords` | 1200 | 报告目标词数 |
+| `reportLanguage` | `auto` | 正文语言：`auto` 按提问自动判定（CJK 占比），或 `zh` / `en` 强制指定。角色 prompt 是英文，缺省时模型会跟着用英文作答 |
 | `workerAllowedTools` | `['web_search','web_fetch']` | 工作者子智能体可执行的工具允许清单；其余一切在 `tools/execute` 前被拒绝 |
 | `searchTool` | `web_search` | 日志与统计中识别检索调用的工具名 |
 | `plannerModel` / `workerModel` / `writerModel` / `reviewerModel` | 未设置 | 分角色固定模型路由，未设置则继承父会话模型 |

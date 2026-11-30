@@ -12,6 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ResearchLog } from './log.ts'
+import { languageDirective, type OutputLanguage } from './language.ts'
 import { runChild } from './subagents.ts'
 import { NO_TOKENS, searchesOf, sumUsage, toolCallsOf } from './usage.ts'
 import {
@@ -28,6 +29,8 @@ const WORKER_PERSONA_LINE = 'Role: research worker. You own one section of a lar
 export interface FanoutOptions {
   /** 用户的研究请求，原文照传。 */
   readonly question: string
+  /** 正文语言：追加到 prompt，避免英文指令导致英文输出。 */
+  readonly language: OutputLanguage
   /** 已获接受的提纲章节，每章一个工作者。 */
   readonly subtopics: readonly Subtopic[]
   /** 工作者可执行的工具名，由 `tools/execute` 守卫强制。 */
@@ -63,6 +66,7 @@ function workerPrompt(
   const lines = [
     WORKER_PERSONA_LINE,
     '',
+    languageDirective(options.language),
     `Research request (for context only): ${options.question}`,
     '',
     `You own section ${index + 1} of ${options.subtopics.length}: "${subtopic.title}" (id ${subtopic.id}).`,

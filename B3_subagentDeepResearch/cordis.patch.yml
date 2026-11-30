@@ -18,5 +18,6 @@
         verifyCitations: true
         citationTimeoutMs: 8000
         reportTargetWords: 1200
+        reportLanguage: 'auto'
         workerAllowedTools: ['web_search', 'web_fetch']
         logFile: ''
