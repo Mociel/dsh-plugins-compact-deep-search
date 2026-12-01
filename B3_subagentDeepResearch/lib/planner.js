@@ -4,6 +4,7 @@
  *
  * @module @local/dsh-deep-research/planner
  */
+import { languageDirective } from "./language.js";
 import { runChild } from "./subagents.js";
 import { sumUsage, finalAssistantText } from "./usage.js";
 import { OUTLINE_SCHEMA } from "./types.js";
@@ -21,6 +22,7 @@ function plannerPrompt(options, desired, correction) {
         `Research request: ${options.question}`,
         '',
         `Produce a research outline of exactly ${desired} sections (allowed range ${options.minSections}-${options.maxSections}).`,
+        languageDirective(options.language),
         '',
         'Rules:',
         `- Section ids are "s1" through "s${desired}", in report order.`,

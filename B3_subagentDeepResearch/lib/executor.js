@@ -8,6 +8,7 @@
  *
  * @module @local/dsh-deep-research/executor
  */
+import { languageDirective } from "./language.js";
 import { runChild } from "./subagents.js";
 import { NO_TOKENS, searchesOf, sumUsage, toolCallsOf } from "./usage.js";
 import { DIGEST_SCHEMA, } from "./types.js";
@@ -24,6 +25,7 @@ function workerPrompt(options, subtopic, index, guidance) {
     const lines = [
         WORKER_PERSONA_LINE,
         '',
+        languageDirective(options.language),
         `Research request (for context only): ${options.question}`,
         '',
         `You own section ${index + 1} of ${options.subtopics.length}: "${subtopic.title}" (id ${subtopic.id}).`,
@@ -161,6 +163,12 @@ async function runWorker(ctx, parent, options, subtopic, index) {
             + ` | searches=${searches.length} | citations=${evidence} | tokens=${tokens.input + tokens.output}`);
         for (const [order, query] of searches.entries()) {
             options.log.info(`    ${options.searchTool}#${order + 1} "${query}"`);
+        }
+        const model = options.agentOptions?.model ?? 'profile default';
+        options.execution?.push(`child session id: ${run.session?.id === undefined ? 'n/a' : String(run.session.id)}, id: ${subtopic.id}, `
+            + `model: ${model}, allowed tools: ${options.allowedTools.join(', ') || 'none'}`);
+        if (searches.length > 0) {
+            options.execution?.push(`  queries: ${searches.map(query => `"${query}"`).join('; ')}`);
         }
         if (evidence === 0) {
             lastError = 'worker returned no citations';

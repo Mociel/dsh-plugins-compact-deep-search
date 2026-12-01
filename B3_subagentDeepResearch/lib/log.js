@@ -1,6 +1,7 @@
 /**
  * 单次流水线运行的终端记录：规划、派发、搜索与聚合的每一步都写入宿主 logger
- * （无头运行时即 stderr），配置了 `logFile` 时再追加到文件，使基准运行留下可追溯的执行记录。
+ * 与终端（stdout；无头 profile 默认没有挂载 logger-console，ctx.logger 不落终端），
+ * 配置了 `logFile` 时再追加到文件，使基准运行留下可追溯的执行记录。
  *
  * @module @local/dsh-deep-research/log
  */
@@ -39,6 +40,8 @@ export class ResearchLog {
         this.#lines.push(stamped);
         if (this.#lines.length > MAX_TRACE_LINES)
             this.#lines.shift();
+        // 终端日志必须出现在演示画面里：直接写 stdout，而不是只交给 ctx.logger。
+        console.log(`${PREFIX} ${message}`);
         this.sink.info(`${PREFIX} ${message}`);
         if (this.file === undefined)
             return;

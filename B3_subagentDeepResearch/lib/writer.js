@@ -9,6 +9,7 @@
  * @module @local/dsh-deep-research/writer
  */
 import { distinct, normalizeUrl } from "./citations.js";
+import { languageDirective } from "./language.js";
 import { runChild } from "./subagents.js";
 import { sumUsage } from "./usage.js";
 import { DRAFT_SCHEMA } from "./types.js";
@@ -59,6 +60,7 @@ function writerPrompt(options) {
     const lines = [
         'Role: writer. Assemble the final report from the research digests below; you cannot look anything up. You have no usable tools: any tool call is rejected by the host.',
         '',
+        languageDirective(options.language),
         `Research request: ${options.question}`,
         '',
         `Report thesis: ${options.outline.thesis}`,

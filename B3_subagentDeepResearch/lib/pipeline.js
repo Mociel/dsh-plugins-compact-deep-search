@@ -10,6 +10,7 @@ import { dirname } from 'node:path';
 import { validateCitations } from "./citations.js";
 import { runFanout } from "./executor.js";
 import { setDenialSink } from "./isolation.js";
+import { resolveOutputLanguage } from "./language.js";
 import { planOutline } from "./planner.js";
 import { reviewDraft } from "./reviewer.js";
 import { messageOf } from "./subagents.js";
@@ -122,6 +123,17 @@ async function requestApproval(ctx, agent, outline, request, revision, signal) {
     return { approved: false, feedback: note };
 }
 /**
+ * 在报告末尾追加“执行记录”段：phase tag 行 + 每工作者子会话明细。
+ * @param markdown - 已重建 References 的报告。
+ * @param notes - 本次运行收集的执行记录行。
+ * @returns 带附录的报告。
+ */
+function appendExecutionRecord(markdown, notes) {
+    if (notes.length === 0)
+        return markdown;
+    return `${markdown.trimEnd()}\n\n## 执行记录 (execution record)\n\n\`\`\`text\n${notes.join('\n')}\n\`\`\`\n`;
+}
+/**
  * 有保存路径时把报告写入磁盘。
  * @param report - Markdown 报告。
  * @param path - 目标文件。
@@ -176,28 +188,45 @@ async function writeWithRetry(ctx, agent, options) {
  */
 export async function runPipeline(ctx, agent, request, signal) {
     const { settings, log } = request;
+    // One language for every prose-producing role. The role prompts are English,
+    // so without this directive a Chinese request yields an English report.
+    const language = resolveOutputLanguage(settings.reportLanguage, request.question);
     const startedAt = Date.now();
+    // 终端只对阶段边界打 tag（`[B3][phase=...] start/end`）；报告正文复用同样的行
+    // 组成“执行记录”附录，工作者的子会话明细也追加进去。
+    const executionNotes = [];
+    const phaseLine = (name, kind, detail) => {
+        const line = `[B3][phase=${name}] ${kind}${detail.length === 0 ? '' : ` ${detail}`}`;
+        executionNotes.push(line);
+        return line;
+    };
+    const phaseStart = (name, detail = '') => log.info(phaseLine(name, 'start', detail));
+    const phaseEnd = (name, detail = '') => log.info(phaseLine(name, 'end', detail));
     // 隔离守卫产生的拒绝行应进入本次运行的记录。
     setDenialSink(line => log.info(line));
-    log.info(`pipeline: start — "${request.question}"`);
+    phaseStart('pipeline', `question="${request.question}"`);
     log.info(`pipeline: settings — sections ${settings.minSubtopics}-${settings.maxSubtopics}, `
         + `worker tools [${settings.workerAllowedTools.join(', ') || 'none'}], `
         + `concurrency ${settings.maxConcurrent}, `
         + `attempts ${settings.maxWorkerRetries}, approval ${settings.requirePlanApproval}, `
         + `review ${settings.enableReview ? `up to ${settings.maxReviewRounds}` : 'off'}`);
+    phaseStart('plan');
     let plannerRun = await planOutline(ctx, agent, {
         question: request.question,
+        language,
         minSections: settings.minSubtopics,
         maxSections: settings.maxSubtopics,
         ...settings.routes.planner === undefined ? {} : { agentOptions: settings.routes.planner },
         signal,
         log,
     });
+    phaseEnd('plan', `in ${(plannerRun.elapsedMs / 1000).toFixed(1)}s sections=${plannerRun.outline.subtopics.length}`);
     let outline = plannerRun.outline;
     let plannerMs = plannerRun.elapsedMs;
     let plannerTokens = plannerRun.tokens;
     let outlineRevisions = 0;
     if (settings.requirePlanApproval) {
+        phaseStart('approval');
         let revisions = 0;
         let emptyRevisions = 0;
         for (;;) {
@@ -221,8 +250,10 @@ export async function runPipeline(ctx, agent, request, signal) {
             }
             revisions += 1;
             log.info(`pipeline: re-planning (revision ${revisions}/${settings.maxPlanRevisions})`);
+            phaseStart('plan', `revision=${revisions}`);
             plannerRun = await planOutline(ctx, agent, {
                 question: request.question,
+                language,
                 minSections: settings.minSubtopics,
                 maxSections: settings.maxSubtopics,
                 feedback: decision.feedback,
@@ -230,38 +261,46 @@ export async function runPipeline(ctx, agent, request, signal) {
                 signal,
                 log,
             });
+            phaseEnd('plan', `in ${(plannerRun.elapsedMs / 1000).toFixed(1)}s sections=${plannerRun.outline.subtopics.length} (revision)`);
             outline = plannerRun.outline;
             plannerMs += plannerRun.elapsedMs;
             plannerTokens = addTokens(plannerTokens, plannerRun.tokens);
         }
         outlineRevisions = revisions;
+        phaseEnd('approval', `revisions=${outlineRevisions} approved`);
     }
     const fanoutStarted = Date.now();
+    phaseStart('fanout', `workers=${outline.subtopics.length} concurrency=${Math.min(settings.maxConcurrent, outline.subtopics.length)}`
+        + ` model=${settings.routes.worker?.model ?? 'profile default'} tools=[${settings.workerAllowedTools.join(', ') || 'none'}]`);
     const workers = await runFanout(ctx, agent, {
         question: request.question,
+        language,
         subtopics: outline.subtopics,
         allowedTools: settings.workerAllowedTools,
         searchTool: settings.searchTool,
         maxAttempts: Math.max(1, settings.maxWorkerRetries),
         maxConcurrent: settings.maxConcurrent,
         ...settings.routes.worker === undefined ? {} : { agentOptions: settings.routes.worker },
+        execution: executionNotes,
         signal,
         log,
     });
     const fanoutMs = Date.now() - fanoutStarted;
     const digests = workers.flatMap(worker => worker.digest === undefined ? [] : [worker.digest]);
     const failedWorkers = workers.filter(worker => worker.digest === undefined);
-    log.info(`fanout: phase finished in ${(fanoutMs / 1000).toFixed(1)}s — ${digests.length}/${workers.length} sections usable`
-        + `${failedWorkers.length === 0 ? '' : `, failed: ${failedWorkers.map(worker => worker.subtopic.id).join(', ')}`}`);
+    phaseEnd('fanout', `in ${(fanoutMs / 1000).toFixed(1)}s usable=${digests.length}/${workers.length}`
+        + `${failedWorkers.length === 0 ? '' : ` failed=${failedWorkers.map(worker => worker.subtopic.id).join(', ')}`}`);
     if (digests.length === 0) {
         throw new Error('every research worker failed to produce citable evidence; no report was written. '
             + 'Check the transcript for the per-worker errors, then retry or answer directly.');
     }
     const table = buildCitationTable(digests);
-    log.info(`aggregate: ${table.length} distinct numbered sources from ${digests.length} digests `
-        + '(the writer receives summaries and citation metadata only, never raw tool output)');
+    phaseStart('aggregate', `digests=${digests.length} sources=${table.length}`);
+    phaseEnd('aggregate', 'citation table fixed (writer receives digests and citation metadata only, never raw tool output)');
+    phaseStart('write', `round=1 target=${settings.reportTargetWords} words`);
     let writeRun = await writeWithRetry(ctx, agent, {
         question: request.question,
+        language,
         outline,
         digests,
         table,
@@ -273,11 +312,13 @@ export async function runPipeline(ctx, agent, request, signal) {
     });
     let writerMs = writeRun.elapsedMs;
     let writerTokens = writeRun.tokens;
+    phaseEnd('write', `in ${(writerMs / 1000).toFixed(1)}s words=${countWords(writeRun.markdown)} tokens=${writerTokens.input + writerTokens.output}`);
     let review;
     let reviewMs = 0;
     let reviewTokens = NO_TOKENS;
     let reviewRounds = 0;
     if (settings.enableReview) {
+        phaseStart('review', `max-rounds=${settings.maxReviewRounds}`);
         for (let round = 1; round <= settings.maxReviewRounds; round += 1) {
             reviewRounds = round;
             let outcome;
@@ -310,8 +351,10 @@ export async function runPipeline(ctx, agent, request, signal) {
                 log.info(`reviewer: still failing after ${round} round(s); delivering the report with its findings attached`);
                 break;
             }
+            phaseStart('write', `rewrite round=${round + 1}`);
             const rewritten = await tryWrite(ctx, agent, {
                 question: request.question,
+                language,
                 outline,
                 digests,
                 table,
@@ -323,13 +366,18 @@ export async function runPipeline(ctx, agent, request, signal) {
                 signal,
                 log,
             });
-            if (rewritten === undefined)
+            if (rewritten === undefined) {
+                phaseEnd('write', 'rewrite failed');
                 break;
+            }
             writeRun = rewritten;
             writerMs += rewritten.elapsedMs;
             writerTokens = addTokens(writerTokens, rewritten.tokens);
+            phaseEnd('write', `rewrite in ${(rewritten.elapsedMs / 1000).toFixed(1)}s words=${countWords(rewritten.markdown)}`);
         }
+        phaseEnd('review', `rounds=${reviewRounds} passed=${review?.passed ?? false}`);
     }
+    phaseStart('citations', `verifyReachable=${String(settings.verifyCitations)}`);
     const citations = await validateCitations(writeRun.markdown, digests, {
         verifyReachable: settings.verifyCitations,
         timeoutMs: settings.citationTimeoutMs,
@@ -343,6 +391,7 @@ export async function runPipeline(ctx, agent, request, signal) {
     if (citations.unreachable.length > 0) {
         log.info(`citations: ${citations.unreachable.length} URL(s) failed the reachability probe: ${citations.unreachable.join(', ')}`);
     }
+    phaseEnd('citations', `unique=${citations.unique} provenanced=${citations.provenanced}`);
     const workerTokens = workers.reduce((sum, worker) => addTokens(sum, worker.tokens), NO_TOKENS);
     const totalTokens = addTokens(addTokens(addTokens(plannerTokens, workerTokens), writerTokens), reviewTokens);
     const metrics = {
@@ -359,19 +408,20 @@ export async function runPipeline(ctx, agent, request, signal) {
         reviewRounds,
         reviewPassed: review?.passed ?? false,
     };
-    const savedPath = request.saveTo === undefined ? undefined : saveReport(writeRun.markdown, request.saveTo);
+    phaseEnd('pipeline', `in ${(metrics.totalMs / 1000).toFixed(1)}s — words=${countWords(writeRun.markdown)}`
+        + ` tokens=${totalTokens.input + totalTokens.output} citations=${citations.unique}`);
+    const report = appendExecutionRecord(writeRun.markdown, executionNotes);
+    const savedPath = request.saveTo === undefined ? undefined : saveReport(report, request.saveTo);
     if (savedPath !== undefined)
         log.info(`pipeline: report also written to ${savedPath}`);
-    log.info(`pipeline: done in ${(metrics.totalMs / 1000).toFixed(1)}s — words=${countWords(writeRun.markdown)}`
-        + ` tokens=${totalTokens.input + totalTokens.output} citations=${citations.unique}`);
     return {
-        report: writeRun.markdown,
+        report,
         outline,
         workers,
         citations,
         metrics,
         ...review === undefined ? {} : { review },
-        words: countWords(writeRun.markdown),
+        words: countWords(report),
         outlineRevisions,
         ...savedPath === undefined ? {} : { savedPath },
         trace: log.trace,

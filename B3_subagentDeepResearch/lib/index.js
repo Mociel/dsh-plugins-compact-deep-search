@@ -41,6 +41,7 @@ export const Config = z.object({
     verifyCitations: z.boolean().default(true),
     citationTimeoutMs: z.number().step(1).min(1000).default(8000),
     reportTargetWords: z.number().step(1).min(400).default(1200),
+    reportLanguage: z.string().default('auto'),
     logFile: z.string().default(''),
     outputDir: z.string().default(''),
     // `.default(undefined)`：schemastery 会为对象 schema 隐式补上 `{}` 默认值，
@@ -94,6 +95,7 @@ function settingsOf(config, args) {
         verifyCitations: config.verifyCitations,
         citationTimeoutMs: config.citationTimeoutMs,
         reportTargetWords: config.reportTargetWords,
+        reportLanguage: config.reportLanguage,
     };
 }
 /**
