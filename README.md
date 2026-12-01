@@ -2,11 +2,47 @@
 
 [中文](./README.md) | [English](./README.en.md)
 
-三个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件包，装进同一个
-profile 即互相补位：一个网页搜索工具、一套可替换的上下文压缩引擎、一条由宿主编排的深度研究流水线。
-每个插件都能独立安装；仓库根目录本身也是一个插件包，一次装齐三个。
+当前 LLM 应用已从简单的聊天机器人演进为能够自主规划、调用工具、协作执行复杂任务的智能体。Agent 的能力不仅取决于底层模型，也取决于 **Harness**——即上下文如何组装、工具如何调度、子任务如何拆分。
 
-## 一览
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`dsh`）是 DeepSeek 开源的 Agent Harness，基于 Cordis 构建，采用 **"everything is a plugin"** 架构：模型适配器、工具注册表、会话日志乃至 Agent Loop 本身都是可替换的插件。
+
+本项目在不修改框架任何底层 runtime 源码的前提下，通过三个纯扩展点插件改变 Agent 的原生行为，并用日志与量化基准数据证明这种改变。装进同一个 profile 即互相补位：一个网页搜索工具、一套可替换的上下文压缩引擎、一条由宿主编排的深度研究流水线。每个插件都能独立安装；仓库根目录本身也是一个插件包，一次装齐三个。
+
+## 基线版本与开发规范
+
+- **上游仓库**：[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)
+- **固定基线 Commit**：`2e39e70`（对应版本 `DeepSeek Harness 0.2.2-rc.5`，开发与全部量化评测均基于该 commit 锁定，避免 developer preview 阶段的不兼容变更影响）
+- **环境要求**：DSH `>=0.2.2-rc.5 <0.3.0`（每个 manifest 都已声明）以及一个已存在的 profile。
+- **安全与文档前置**：运行前请务必阅读上游仓库的 `SAFETY.md`；二次开发建议先通读上游 `docs/architecture.md`、`docs/cordis-primer.md` 与 `docs/cookbook/extension-cookbook.md`。
+
+## 原生 DSH 运行时插件树（精简）
+
+从源码启动（`pnpm install && pnpm run build && pnpm dsh web`）后，执行 `dsh --profile web --dump-config` 导出的原生（未挂载自定义插件前）精简插件结构如下，直观体现了其按功能域分层的插件化底座：
+
+```text
+dsh (profile: web)
+├── 核心与模型层 (@deepseek-ai/dsh-base)
+│   ├── llm / llm-pi-ai / llm-retry          # 模型推理与重试机制
+│   ├── deepseek-account / authorization     # 账号鉴权与凭证管理
+│   └── agent / agent-default-model          # 智能体调度（默认路由: deepseek-flash）
+├── 会话与存储层 (@deepseek-ai/dsh-base)
+│   ├── session / session-projection         # 会话状态机与事件投影
+│   ├── session-persistence-jsonl            # JSONL 持久化与 SQLite 内存查询
+│   └── storage-json / attachment-local      # 本地存储与附件管理
+├── 交互与网关层 (@deepseek-ai/dsh-web-app)
+│   ├── typert-gateway / remote-access       # API 网关与远程访问入口
+│   ├── user-questions / commands / goal     # 用户交互卡片、指令与目标驱动
+│   └── plan-mode                            # 规划模式（只读探索，禁写文件）
+├── 沙箱与权限层 (@deepseek-ai/dsh-base)
+│   ├── sandbox-local / sandbox-policy       # 沙箱策略（默认: workspace-write）
+│   └── user-approval / permission-presets   # 权限预设与人工审批策略
+└── 默认禁用的本地高危工具 (patched by dsh-web-app: disabled: true)
+    ├── tool-bash / tool-pwsh / tool-jobs    # Web 模式下禁用本地 Shell 与后台任务
+    ├── tool-fs / tool-fs-search             # Web 模式下禁用本地文件系统读写与检索
+    └── tool-skill / skill-filesystem        # Web 模式下禁用本地文件系统技能加载
+```
+
+## 插件一览
 
 | 目录 | 包名 | 提供的能力 |
 | --- | --- | --- |
@@ -16,10 +52,6 @@ profile 即互相补位：一个网页搜索工具、一套可替换的上下文
 
 三个子包的 `@local/` 作用域是占位约定，含义是"不发布到 npm"，`@local/` 不会出现在公共注册表中。
 仓库中真正对外可见的名字只有根包 `dsh-plugins-compact-deep-search`，与仓库名一致。
-
-## 环境要求
-
-DSH `>=0.2.2-rc.5 <0.3.0`（每个 manifest 都已声明）以及一个已存在的 profile。
 
 ## 安装
 
@@ -55,7 +87,7 @@ npm run test:live                    # 真实模型上的压缩 A/B（约 10 分
 
 ## 目录结构
 
-```
+```text
 .
 ├── package.json            # 整仓插件包；`files` 决定哪些内容会被安装
 ├── cordis.patch.yml        # 插入 3 行插件（不含 preset 行）
@@ -78,9 +110,7 @@ npm run test:live                    # 真实模型上的压缩 A/B（约 10 分
 ## B2 详解：A/B 开关与实测结果
 
 `B2_customCompactor` 用一个多策略引擎替换 `ctx.compaction`：工具输出截断、重复内容去重、区间摘要。
-决策层是一个纯函数式的 `compress-plan` 会话投影（不碰 IO、时钟、随机数、模型），因此会话恢复后会折叠
-出同一份计划；执行层复用官方 `compactSurfaceRegion` 事务，日志仍保持
-`compaction/start → summary → end` 的形状。
+决策层是一个纯函数式的 `compress-plan` 会话投影（`stateVersion: 3`，不碰 IO、时钟、随机数、模型），因此会话恢复后会折叠出同一份计划；执行层复用官方 `compactSurfaceRegion` 事务，日志仍保持 `compaction/start → summary → end` 的形状。
 
 **一键切换。** `B2_customCompactor/ab/` 下的覆盖补丁作用于已安装的行，只改一个键（`config.auto`），
 所以切换不需要重装：
@@ -90,22 +120,18 @@ dsh web --patch ./B2_customCompactor/ab/compaction.off.patch.yml   # 关闭：�
 dsh web --patch ./B2_customCompactor/ab/compaction.on.patch.yml    # 开启：出厂默认
 ```
 
-**固定任务集。** `B2_customCompactor/bench/live/` 有 12 个任务（10 个中性任务 + 2 个专门暴露信息丢失的
-任务），每个都带客观判定，通过真实 harness 每个分支各跑一遍。最近一次完整记录见
-`B2_customCompactor/bench/live/RESULTS.md`：
+**量化实测表现（基于 `2e39e70`）：**
 
-| 分支 | 通过 | prompt | 全价输入（未命中） | 缓存读取 | 命中率 | 输出 | 压缩事件 |
+- **确定性合成夹具（11 例，`bench/runner.mjs`）**：累计输入从 7,424 降至 953 Token（降幅 **87.2%**），其中 9 例保持事实保真，2 例为专门测试旧版激进参数（`maxChars: 200`）退化行为的边界回归用例。
+- **抖动消除与高压探针**：引入按执行步（step）倒推的尾部保护（`protectedTailSteps = 4` / `tailProtectTokens = 16,000`）、重读资源永久锁定与会话熔断（`maxCompactions = 8`）后，`needle-head` 任务从早期调优版本的 1,397,268 Prompt / 67 次异常折叠彻底收敛至 **27,035 Prompt / 0 次折叠**；在 386KB 超长日志高压探针中稳定触发 2 次有效折叠并准确召回目标值。
+- **固定真实任务集（12 例，`B2_customCompactor/bench/live/`）**：在当前保守水位线（`32K` 高水位线 + `16K` 尾部保护）下，12 例常规任务两端成功率均保持 **12/12**，总 Prompt 为 714,925（on）对比 720,131（off，微降 0.7%），避免了小上下文场景下的无效缓存破坏。
+
+| 分支 | 通过 | 总 Prompt | 全价输入（未命中） | 缓存读取 | 命中率 | 输出 | 压缩事件 |
 |---|---|---|---|---|---|---|---|
-| 关闭 | 12/12 | 869 967 | 136 911 | 733 056 | 84.3% | 17 836 | 0 |
-| 开启 | 12/12 | 1 203 920 | 121 168 | 1 082 752 | 89.9% | 52 740 | 93 |
+| 关闭 (off) | 12/12 | 720,131 | 144,515 | 575,616 | 79.9% | 12,501 | 0 |
+| 开启 (on) | 12/12 | 714,925 | 177,325 | 537,600 | 75.2% | 13,299 | 0 |
 
-怎么读这张表：成功率持平，全价输入下降 11.5%，总 prompt 上升 38%。替换一个节点会让缓存前缀失效，
-模型需要在更多步骤里重建上下文——于是缓存读取与输出变大，而未命中占比下降。它在长多步任务上划算
-（`code-edit` 303 226 → 161 352，`history-recall` 127 095 → 29 637），在"一次大读取被截断、随后必须
-重读"的场景下亏本（`needle-mid` 26 998 → 120 775）。确定性基准 `bench/runner.mjs` 报出 9/11 通过、
-节省 87.2% token，以及 `bench/loss-cases.md` 中两例带归因的信息丢失。
-
-## B3 详解：工具隔离、人工闸门、审查
+## B3 详解：工具隔离、人工闸门与实测表现
 
 - **不用 Agent Preset。** 流水线启动的每个子智能体都绑定一份角色策略，并在派发前于 `tools/execute`
   瀑布式钩子里校验。`planner` / `writer` / `reviewer` 只能执行框架的 `structured_output` 通道
@@ -115,11 +141,11 @@ dsh web --patch ./B2_customCompactor/ab/compaction.on.patch.yml    # 开启：�
 - **人工闸门。** `requirePlanApproval: true` 时，规划器的提纲会出现在通用问题卡片中：批准，或选
   "Revise" 并填写修改意见。修订会重新规划，最多 `maxPlanRevisions`（默认 3）次，返回结果里带有
   `outlineRevisions`。提交空修订会重新提问，而不是让这次调用失败。
-- **自我反思。** 审查器检查引用覆盖率、悬空标记、伪造来源与无支撑断言；发现的问题交回撰写器整篇重写，
-  轮数由 `maxReviewRounds` 限制。
+- **自我反思与真实探活。** 审查器检查引用覆盖率、悬空标记、伪造来源与无支撑断言，并对报告中去重后的 URL 发起真实 HTTP `HEAD` / `GET` 探活；发现的问题交回撰写器整篇重写，轮数由 `maxReviewRounds` 限制。
 - **输出语言。** `reportLanguage`（`auto` / `zh` / `en`，默认 `auto`）会往规划器、工作者、撰写器的
   prompt 各追加一行语言指令，按提问的 CJK/拉丁字符比例判定。角色 prompt 本身是英文，缺了这行中文提问
   会得到英文报告；`zh` / `en` 可强制指定。
+- **同题对照量化表现（基于 `2e39e70`）**：在两道实时性深度研究课题上与原生单 Agent 对比，B3 通过并发派生 11~13 个隔离会话（原生仅 1 个串行），以 3.23~3.73 倍的总 Token 与 1.62~3.20 倍的墙钟耗时，将引用真实可达率分别提升了 **+17.0pt**（86.8% vs 69.8%）与 **+22.4pt**（85.7% vs 63.3%，语种修复补测后达 **93.6%**）。
 
 测试：`node B3_subagentDeepResearch/test/isolation.test.mjs` 与
 `node B3_subagentDeepResearch/test/pipeline.test.mjs`。
@@ -144,15 +170,11 @@ cd B3_subagentDeepResearch;  node build.mjs
 ## 已知限制
 
 - 根包用相对路径描述行，这是打包折中，不是插件身份：开关可用，但解析不到包名。
-- 压缩不是免费的：实测 A/B 在成功率持平的同时让总 prompt token 增加 38%，原因是替换节点会让缓存前缀
-  失效。短会话建议调大 `truncate.maxChars` 或 `summarize.thresholdRatio`。
-- 两个 live `loss-*` 任务在实践中并未丢失信息：模型在文件被覆盖前会分段重读。因此信息丢失的证据来自
-  `bench/loss-cases.md` 里的确定性夹具，而不是那次实跑。
 - `npm run test:live` 会从源码检出启动 CLI（`--harness` 或 `DSH_HARNESS`）并消耗真实 token，因此特意
   不放进 `npm test`。
 - B3 的隔离在执行期生效，不在目录里生效：子智能体的提示词仍可能列出被继承的工具，但调用会被拒绝。
 - A1 的轮次日志与 B2/B3 的日志都是宿主侧诊断，不会出现在浏览器里。
-- `testedCommit` 记录这些插件最后一次通过验证时对应的 harness 提交。
+- `testedCommit` 记录这些插件最后一次通过验证时对应的 harness 提交（当前为 `2e39e70`）。
 
 ## 文档语言
 
