@@ -47,6 +47,8 @@ export interface FanoutOptions {
   readonly maxAttempts: number
   /** 同时运行的工作者上限。 */
   readonly maxConcurrent: number
+  /** 可选的执行记录收集器：向其中追加每个工作者子会话的明细行。 */
+  readonly execution?: string[]
 }
 
 /**
@@ -208,6 +210,14 @@ async function runWorker(
       + ` | searches=${searches.length} | citations=${evidence} | tokens=${tokens.input + tokens.output}`)
     for (const [order, query] of searches.entries()) {
       options.log.info(`    ${options.searchTool}#${order + 1} "${query}"`)
+    }
+    const model = options.agentOptions?.model ?? 'profile default'
+    options.execution?.push(
+      `child session id: ${run.session?.id === undefined ? 'n/a' : String(run.session.id)}, id: ${subtopic.id}, `
+      + `model: ${model}, allowed tools: ${options.allowedTools.join(', ') || 'none'}`,
+    )
+    if (searches.length > 0) {
+      options.execution?.push(`  queries: ${searches.map(query => `"${query}"`).join('; ')}`)
     }
     if (evidence === 0) {
       lastError = 'worker returned no citations'
