@@ -25,11 +25,21 @@ const SEQUENCE_EVENT_TYPES = new Set([
 const TURN_LOG_FILE = join(tmpdir(), 'dsh-web-searcher-turns.log');
 const MAX_OPEN_TURNS = 32;
 /**
+ * 轮次事件序列开关：默认开启（任务书要求每轮输出一次完整序列）；
+ * `DSH_A1_TURN_TRACE=0|false|off` 关闭后只保留工具本身。
+ */
+const TURN_TRACE = parseSwitch(process.env.DSH_A1_TURN_TRACE);
+function parseSwitch(value) {
+    const normalized = (value ?? '').trim().toLowerCase();
+    return normalized !== '0' && normalized !== 'false' && normalized !== 'off';
+}
+/**
  * 注册 `web_searcher` 工具与轮次事件日志监听器。
  * @param ctx - 插件上下文（`tools` 与 `web` 已注入）。
  */
 export function apply(ctx) {
-    console.log('[web-searcher] 已激活；ctx.web 是否就绪：', Boolean(ctx.web));
+    console.log(`${PREFIX} mounted tool=web_searcher turnTrace=${TURN_TRACE ? 'on' : 'off'} sequenceLog=${TURN_LOG_FILE}`);
+    ctx.logger.info('%s mounted tool=web_searcher turnTrace=%s sequenceLog=%s', PREFIX, TURN_TRACE ? 'on' : 'off', TURN_LOG_FILE);
     ctx.tools.register({
         name: 'web_searcher',
         description: 'Search the web for current, time-sensitive information. Returns the top 3 results, each with a title, link, and summary. Use it for recent events, releases, or news, such as "which new LLM models were released last week".',
@@ -109,6 +119,9 @@ export function apply(ctx) {
             return { query: args.query, results };
         },
     });
+    // 开关关闭时不再安装轮次序列监听器，只保留工具本身。
+    if (!TURN_TRACE)
+        return;
     /** 进行中的轮次记录，键为 `<sessionId>#<turn>`。 */
     const openTurns = new Map();
     /** 每个会话最近一次的轮次号，供 `tools/execute` 关联到正确的记录。 */
