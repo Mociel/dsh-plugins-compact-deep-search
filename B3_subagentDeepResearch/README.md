@@ -113,7 +113,7 @@ reviewer: passed in 135.9s     | issues=8  | unsupported=0 | missing=0
 
 ## 5. 可观测性：终端日志与度量
 
-插件把每个阶段写进宿主 logger（headless 下即 stderr），并可用 `logFile` 落盘。以下为一次真实运行（`dsh_plugins/logs/dsh-deep-research.log`）的节选，未做措辞修饰：
+插件把每一步写入终端（`console.log`；无头 profile 默认没有挂载 logger-console，`ctx.logger` 不落终端）与宿主 logger，并可用 `logFile` 落盘；阶段边界只打 `[B3][phase=...] start/end` 标签，其余明细作为普通描述行。以下为一次真实运行（`dsh_plugins/logs/dsh-deep-research.log`）的节选，未做措辞修饰：
 
 ```text
 [deep-research] pipeline: settings — sections 3-3, worker tools [web_search, web_fetch], concurrency 3, attempts 1, approval false, review up to 1
@@ -139,6 +139,25 @@ reviewer: passed in 135.9s     | issues=8  | unsupported=0 | missing=0
 
 - `searches=7` 与逐条 `web_search#n "query"` **不是工作者自报的**，而是宿主从该子会话的 `tool/call` 事件里读出的客观记录；`tokens` 同样来自子会话 `assistant/message` 的提供方 usage。
 - `provenanced=39`（39 个引用全部来自工作者实际返回的来源）与 4 个探测失败的 URL 一起说明：引用是「可追溯」的，而链接「是否可访问」是另一件事——插件把两者分开报，不粉饰。
+
+阶段标签与报告附录（演示用）：
+
+```text
+[deep-research] [B3][phase=pipeline] start question="..."
+[deep-research] [B3][phase=plan] start
+[deep-research] [B3][phase=plan] end in 10.4s sections=3
+[deep-research] [B3][phase=fanout] start workers=3 concurrency=3 model=profile default tools=[web_search, web_fetch]
+[deep-research] [B3][phase=fanout] end in 196.5s usable=3/3
+[deep-research] [B3][phase=aggregate] start digests=3 sources=32
+[deep-research] [B3][phase=aggregate] end ...
+[deep-research] [B3][phase=write] start round=1 target=400 words
+[deep-research] [B3][phase=write] end in 33.4s words=919 tokens=18826
+[deep-research] [B3][phase=citations] start verifyReachable=false
+[deep-research] [B3][phase=citations] end unique=26 provenanced=26
+[deep-research] [B3][phase=pipeline] end in 240.3s — words=919 tokens=262848 citations=26
+```
+
+`deep_research` 返回的报告正文末尾会追加 `## 执行记录 (execution record)` 附录：同一批 phase 行，加上每个工作者的 `child session id`、`id`、`model`、`allowed tools` 及其实际搜索词，便于演示时对照“哪个子会话、用什么工具、搜了什么”。
 
 ---
 
@@ -253,6 +272,43 @@ node --import tsx/esm apps/cli/src/bin.ts --profile headless --patch deepresearc
 - **引用有效性**：逐个真实 HTTP 探测（HEAD→GET，状态码 < 400 记为可达）；处理组另有更强的「来源可溯」口径（URL 必须出现在某个工作者的 citations 中）。
 
 原始数据与复现步骤见 [bench/RESULTS.md](./bench/RESULTS.md) 与 [bench/README.md](./bench/README.md)。
+
+### 7.2 中文两题实测（单次样本）
+
+同一轮、同一路由、同一 profile，每题每臂一次；原始数据
+`bench/runs/ab-2026-11-30T03-48-08-541Z.*`（LLM 发展分析）与 `ab-2026-11-30T04-11-15-495Z.*`（英伟达 CEO 变动）：
+
+| 问题 | 臂 | 耗时 | 输入 token | 输出 token | 总 token | 会话数 | 报告词数 | 唯一引用 | 可达引用 | 可达率 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026年11月LLM的发展分析 | 原生 | **397s** | 169,941 | 41,533 | **211,474** | 1 | 1,660 | 43 | 30 | 69.8% |
+| 同上 | 流水线 | 1,270s | 527,883 | 261,583 | 789,466 | 11 | 2,261 | **68** | **59** | **86.8%** |
+| 2026年11月英伟达CEO变动造成的影响 | 原生 | **517s** | 145,662 | 47,981 | **193,643** | 1 | 833 | 49 | 31 | 63.3% |
+| 同上 | 流水线 | 836s | 449,851 | 175,070 | 624,921 | 13 | 560 | 49 | **42** | **85.7%** |
+
+怎么读：
+
+- **成本**：token 3.23~3.73 倍、耗时 1.62~3.20 倍。插件的 footer 把流水线内部（四个角色）与父会话开销分开：
+  `687,996 / 474,407` token、`fan-out 456.7s / 401.9s`，各经 `2 review round(s)` 才通过。
+- **引用**：第一题引用数 68 vs 43、可达率 +17.0pt；第二题引用数持平（49/49）但可达率 +22.4pt。
+  即价值在"可达 + 可溯源"，而不只是"更多"。
+- **行为差异的直接证据**：流水线两题分别产生 11 / 13 个会话文件，原生只有 1 个——这就是 `spawn` 隔离与强制扇出的可见后果。
+- **构建快照**：上面四臂测量加载的 `lib/` 还没有 `language.ts`（该模块在测量结束后才加入并重建），
+  所以第一题输出了英文。当前代码 `resolveOutputLanguage` 对两题都解析为 `zh`；用当前构建重跑第一题
+  （`bench/runs/ab-2026-11-30T04-31-46-288Z.*`）得到中文报告：1 024.6s、629,340 token、47 引用（44 可达）、2 轮审查。
+  这提醒：真实 token 基准必须记录构建快照。
+- **度量缺陷**：`countWords` 按空白切分，中文报告的词数会被低估一个量级——跨语言的篇幅比较无效，
+  `reportTargetWords` 这类英文词数目标对中文输出既不可执行也不可验证。引用数量也有单次运行方差
+  （同题两次 pipeline 为 68 / 47），可复现的收益是**可达率**（86.8% / 93.6% / 85.7%），不是引用绝对数量。
+- **局限**：每题每臂只跑一次，耗时受网络波动影响；引用可达性是**测量当时**的 HTTP 探测结果，不等于内容正确。
+
+复现：
+
+```powershell
+node bench/run.mjs --question "2026年11月LLM的发展分析" --modes native,pipeline
+node bench/run.mjs --question "2026年11月英伟达CEO变动造成的影响" --modes native,pipeline
+```
+
+完整分析（含 B2 压缩插件的量化对照）见工作区报告 `reports/experiment-report-b2-b3.md`（在插件仓库之外）。
 
 ---
 
