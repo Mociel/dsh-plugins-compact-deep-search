@@ -110,7 +110,27 @@ export class CustomCompactEngine extends BasicCompactionEngine {
       createCompressPlanProjection(),
     )
     trace(`Service.init: projection registered, auto=${this.planConfig.auto}, strategies=${[...this.planConfig.strategies].join(',')}`)
-    if (this.planConfig.auto) this.registerAutomaticCompaction()
+    const mounted = `[compaction] mounted auto=${String(this.planConfig.auto)} strategies=${[...this.planConfig.strategies].join(',')} watermark=${String(this.planConfig.watermark.highWatermarkTokens)} stepDelta=${String(this.planConfig.watermark.stepDeltaTokens)} target=${String(this.planConfig.watermark.targetPostCompactTokens)} traceLog=${TRACE_LOG}`
+    console.log(mounted)
+    this.ctx.logger.info(mounted)
+    if (this.planConfig.auto) {
+      this.registerAutomaticCompaction()
+      this.registerHeartbeat()
+    }
+  }
+
+  /** 每轮结束打印一次水位测量，作为“插件在后台运行”的终端证据。 */
+  private registerHeartbeat(): void {
+    this.ctx.on('session/event', (session, event) => {
+      if (event.type !== 'turn/end') return
+      const data = event.data as { turn?: number } | null
+      const totalTokens = this.ctx.tokenMeter.measure(session).totalTokens
+      if (totalTokens === 0) return
+      const above = totalTokens >= this.planConfig.watermark.highWatermarkTokens
+      const line = `[compaction] meter session=${String(session.id)} turn=${String(data?.turn ?? '?')} tokens=${String(totalTokens)} watermark=${String(this.planConfig.watermark.highWatermarkTokens)} reason=${above ? 'above-high-watermark' : 'below-high-watermark'}`
+      console.log(line)
+      this.ctx.logger.info(line)
+    })
   }
 
   /** Install the agent/pre-step executor (the "execution layer"). */
@@ -153,6 +173,12 @@ export class CustomCompactEngine extends BasicCompactionEngine {
 
     if (plan.ops.length === 0) { trace('runPlan: no ops, returning'); return }
 
+    // The decision line is the watermark proof: it only appears when the plan
+    // actually has ops, so a quiet terminal means "evaluated, nothing due".
+    const decision = `[compaction] decision session=${String(session.id)} tokens=${String(d.totalTokens)} sinceFold=${String(d.sinceLastFoldTokens)} watermark=${String(this.planConfig.watermark.highWatermarkTokens)} reason=${d.reason} ops=${String(plan.ops.length)}`
+    console.log(decision)
+    this.ctx.logger.info(decision)
+
     // 4. Execute every op through the shared official transaction.
     const deps: CompactionExecutorDeps = {
       compactRegion: (start, end, owner, sig) => this.compactRegion(start, end, owner, sig),
@@ -180,11 +206,13 @@ export class CustomCompactEngine extends BasicCompactionEngine {
       })
       trace(`runPlan metrics: ${metrics.beforeTokens} -> ${metrics.afterTokens} saved=${metrics.savedTokens} ratio=${metrics.savedRatio.toFixed(3)} ops=${metrics.opCount}`)
       trace(`runPlan cache: ${metrics.cache.map((c) => `start=${c.startSeq} prefixNodes=${c.unchangedPrefixNodes} prefixTokens=${c.unchangedPrefixTokens} note="${c.note}"`).join(' | ')}`)
-      this.ctx.logger.info(
-        `compaction (multi-strategy): ${results.length} op(s), `
-        + `${metrics.beforeTokens} → ${metrics.afterTokens} tokens `
-        + `(saved ${metrics.savedTokens}, ${(metrics.savedRatio * 100).toFixed(1)}%)`,
-      )
+      const prefixTokens = metrics.cache.length === 0 ? 0 : metrics.cache[0]!.unchangedPrefixTokens
+      const done = `[compaction] done session=${String(session.id)} ops=${String(results.length)} `
+        + `tokens=${String(metrics.beforeTokens)}→${String(metrics.afterTokens)} `
+        + `saved=${String(metrics.savedTokens)} (${(metrics.savedRatio * 100).toFixed(1)}%) `
+        + `cache-invalidated-prefix≈${String(prefixTokens)} tokens`
+      console.log(done)
+      this.ctx.logger.info(done)
     }
   }
 
