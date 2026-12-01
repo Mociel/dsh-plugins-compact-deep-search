@@ -36,6 +36,17 @@ const SEQUENCE_EVENT_TYPES = new Set([
 const TURN_LOG_FILE = join(tmpdir(), 'dsh-web-searcher-turns.log')
 const MAX_OPEN_TURNS = 32
 
+/**
+ * 轮次事件序列开关：默认开启（任务书要求每轮输出一次完整序列）；
+ * `DSH_A1_TURN_TRACE=0|false|off` 关闭后只保留工具本身。
+ */
+const TURN_TRACE = parseSwitch(process.env.DSH_A1_TURN_TRACE)
+
+function parseSwitch(value: string | undefined): boolean {
+  const normalized = (value ?? '').trim().toLowerCase()
+  return normalized !== '0' && normalized !== 'false' && normalized !== 'off'
+}
+
 interface SearchArgs {
   query: string
 }
@@ -62,7 +73,9 @@ interface TurnRecord {
  * @param ctx - 插件上下文（`tools` 与 `web` 已注入）。
  */
 export function apply(ctx: Context): void {
-  console.log('[web-searcher] 已激活；ctx.web 是否就绪：', Boolean(ctx.web))
+  console.log(`${PREFIX} mounted tool=web_searcher turnTrace=${TURN_TRACE ? 'on' : 'off'} sequenceLog=${TURN_LOG_FILE}`)
+  ctx.logger.info('%s mounted tool=web_searcher turnTrace=%s sequenceLog=%s',
+    PREFIX, TURN_TRACE ? 'on' : 'off', TURN_LOG_FILE)
   ctx.tools.register({
     name: 'web_searcher',
     description:
@@ -149,6 +162,9 @@ export function apply(ctx: Context): void {
       return { query: args.query, results }
     },
   })
+
+  // 开关关闭时不再安装轮次序列监听器，只保留工具本身。
+  if (!TURN_TRACE) return
 
   /** 进行中的轮次记录，键为 `<sessionId>#<turn>`。 */
   const openTurns = new Map<string, TurnRecord>()

@@ -44,17 +44,30 @@ dsh plugin --profile web add github:Mociel/dsh-plugins-compact-deep-search#path:
 
 日志仅用于诊断，写入失败不会影响轮次。
 
+启动时还会输出一行挂载信息，包含开关状态与序列日志文件位置：
+
+```text
+[web-searcher] mounted tool=web_searcher turnTrace=on sequenceLog=<tmpdir>/dsh-web-searcher-turns.log
+```
+
+轮次事件序列默认开启（任务要求每轮输出一次完整序列）。演示或压测时可用环境变量关闭，关闭后只保留工具本身、不再安装任何事件监听器：
+
+```powershell
+$env:DSH_A1_TURN_TRACE = '0'   # 0 / false / off 关闭；留空或其它值开启
+```
+
 ## 配置项与默认值
 
 本插件不读取任何配置项：`cordis.patch.yml` 只做插件行插入，没有 `config` 段，也不暴露配置界面。搜索提供方与凭据来自 profile（配置档）的 `ctx.web`。以下固定值写死在 `src/index.ts` 中：
 
-| 常量 | 值 | 含义 |
+| 常量 / 环境变量 | 值 | 含义 |
 | --- | --- | --- |
 | `RESULT_LIMIT` | `3` | 单次搜索返回的结果条数上限 |
 | `timeoutMs` | `30000` | 工具调用超时（毫秒） |
 | `MAX_OPEN_TURNS` | `32` | 同时在内存中跟踪的未结束轮次上限 |
 | `TURN_LOG_FILE` | `tmpdir()/dsh-web-searcher-turns.log` | 系统临时目录下的事件日志文件 |
 | `PREFIX` | `[web-searcher]` | 日志行前缀 |
+| `DSH_A1_TURN_TRACE` | 默认开启 | `0` / `false` / `off` 关闭轮次事件序列输出 |
 
 ## 已知限制
 
