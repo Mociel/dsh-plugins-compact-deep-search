@@ -69,7 +69,10 @@ export function selectCompactableRange(
 export function resolveOpRange(session: Session, op: CompressOp): SurfaceRange | null {
   switch (op.kind) {
     case 'summarize-range':
-      return { start: op.start, end: op.end }
+      // The pure planner groups nodes into steps but cannot inspect tool-call
+      // pairing, so its start/end can sit inside a call/result pair. Snap the
+      // span back/forward to balanced boundaries; compactRegion rejects the rest.
+      return resolveBalancedSpanCovering(session, op.start, op.end)
     case 'truncate-tool-output':
       return resolveToolResultRange(session, op.seq)
     case 'dedupe':
@@ -77,6 +80,42 @@ export function resolveOpRange(session: Session, op: CompressOp): SurfaceRange |
     default:
       return null
   }
+}
+
+/**
+ * The minimal tool-pairing-balanced span covering `[from, to]`.
+ *
+ * Walks the start back to the nearest balanced-before cut and the end forward
+ * to the nearest balanced-after cut. The system head is never part of a range.
+ */
+function resolveBalancedSpanCovering(session: Session, from: SessionSeq, to: SessionSeq): SurfaceRange | null {
+  const nodes = session.surface.nodes
+  const fromIdx = nodes.indexOf(from)
+  const toIdx = nodes.indexOf(to)
+  if (fromIdx === -1 || toIdx === -1 || toIdx < fromIdx) return null
+
+  const firstIdx = systemHead(session, nodes[0]!) === undefined ? 0 : 1
+  if (toIdx < firstIdx) return null
+
+  let startIdx = -1
+  for (let i = fromIdx; i >= firstIdx; i -= 1) {
+    if (toolPairingBalancedBefore(session, nodes[i]!)) {
+      startIdx = i
+      break
+    }
+  }
+  if (startIdx === -1) return null
+
+  let endIdx = -1
+  for (let j = Math.max(toIdx, startIdx); j < nodes.length; j += 1) {
+    if (toolPairingBalancedAfter(session, nodes[j]!)) {
+      endIdx = j
+      break
+    }
+  }
+  if (endIdx === -1) return null
+
+  return { start: nodes[startIdx]!, end: nodes[endIdx]! }
 }
 
 /**
