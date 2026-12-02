@@ -167,20 +167,6 @@ zod 实例。
 判据、一键开关（`ab/compaction.off.patch.yml` 与 `on.patch.yml` 只差 `config.auto`）。
 最近一次完整运行见 `bench/live/RESULTS.md`。
 
-## Acceptance checklist
-
-* [x] `apply` 无 IO/时钟/LLM；无关事件返回同一引用（`test/`）。
-* [x] 决策是 `(metadata, measurement, config) → CompressPlan` 的纯函数，重放一致。
-* [x] 水位线门控、免疫区、连续前缀折叠、跳过 Pinned 均有单测覆盖。
-* [x] 折叠只存结构（turn、字符数、资源键、标记），不存正文。
-* [x] 执行走 `compactSurfaceRegion`（`compaction/start`/`end` 成对）。
-* [x] `metrics.ts` 报告 4 个指标 + 缓存取舍解释。
-* [x] 至少 10 个 bench 任务，含 2 个有害场景。
-* [x] 至少 2 个信息损失案例并给出归因。
-* [x] 尾部保护按 Step 计量（单用户轮任务同样生效）、重读资源永久 Pin、压缩熔断与单资源折叠上限均有单测。
-* [x] `auto:false` / `auto:true` 两臂脚本（`bench/live/run.mjs`）。
-* [x] 不新增持久事件类型；区间不含 `system/message` @ node 0。
-
 ## Notes on the installed API (verified against dsh 0.2.2-rc.5)
 
 `selectCompactableRange`、`validateSurfaceRegion`、`compactSurfaceRegion` 只存在于未发布的
