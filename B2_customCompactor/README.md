@@ -73,16 +73,18 @@ official layer    compaction/* 事件 + surfaceOp: { op: 'replace' }
 插件把决策过程直接写到终端（`console.log`；无头 profile 默认没有挂载 logger-console，`ctx.logger` 不落终端），同时保留 `ctx.logger` 记录：
 
 ```text
-[compaction] mounted auto=true strategies=truncate,dedupe,summarize watermark=32000 stepDelta=24000 target=16000 traceLog=...
+[compaction] mounted auto=true strategies=truncate,dedupe,summarize watermark=32000 stepDelta=24000 target=16000 pinRereads=true tailSteps=4 tailTokens=16000 minFoldChars=4000 minSavings=2000 maxCompactions=8 maxFoldsPerResource=2 traceLog=...
 [compaction] meter session=<id> turn=1 tokens=13241 watermark=32000 reason=below-high-watermark
 [compaction] decision session=<id> tokens=... sinceFold=... watermark=32000 reason=planned ops=2
 [compaction] done session=<id> ops=2 tokens=41000→15000 saved=26000 (63.4%) cache-invalidated-prefix≈12000 tokens
 ```
 
-- `mounted`：开关状态（`auto`）与水位配置；强开关关闭时整行不出现，弱开关显示 `auto=false`。
+- `mounted`：开关状态（`auto`）、水位与折叠参数；强开关关闭时整行不出现，弱开关显示 `auto=false`。这里同时打印 `pinRereads`、保护尾与可折叠节点门槛，便于现场判断“为什么不压”。
 - `meter`：每轮结束求值一次，证明插件在后台计算水位；`reason=below-high-watermark` 表示尚未达到阈值。
 - `decision` / `done`：只在确实产生压缩操作时出现，给出 `before → after` 与缓存失效前缀，作为“压缩发生过”的证据。
 - 逐操作细节只写入临时 trace 文件（`tmpdir()/dsh-custom-compaction.log`），不刷终端。
+
+> 两个常见“看起来没压”的原因：`folding.pinRereads=true` 时，同一文件被 offset 分段多次读取会被永久 Pin，`runs` 会一直是 0；用 patch 层只覆盖 `watermark`/`folding` 而不写 `strategies` 时，`strategies` 会退化为空数组并得到 `strategy-disabled`。`Config` schema 已给 `auto`/`strategies` 补默认值，但仍建议完整写出。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
