@@ -57,10 +57,18 @@ type SummarizeInput = SummarizationInputLike
 export class CustomCompactEngine extends BasicCompactionEngine {
   static inject = ['llm', 'tokenMeter', 'sessions', 'sessionProjections']
 
-  /** Loader config schema (schemastery; fields optional, defaults in resolveConfig). */
+  /**
+   * Loader config schema.
+   *
+   * `auto` and `strategies` carry explicit defaults: a patch layer that overrides
+   * only `watermark`/`folding` replaces the whole row config, and a missing
+   * array field would otherwise normalise to `[]` — which the planner reports as
+   * `strategy-disabled` and silently never compacts. Scalar/object fields fall
+   * back through `resolveConfig` (missing objects normalise to `{}`).
+   */
   static Config = z.object({
-    auto: z.boolean(),
-    strategies: z.array(z.string()),
+    auto: z.boolean().default(true),
+    strategies: z.array(z.string()).default(['truncate', 'dedupe', 'summarize']),
     truncate: z.object({
       maxChars: z.number().step(1).min(1),
       headChars: z.number().step(1).min(0),
@@ -110,7 +118,16 @@ export class CustomCompactEngine extends BasicCompactionEngine {
       createCompressPlanProjection(),
     )
     trace(`Service.init: projection registered, auto=${this.planConfig.auto}, strategies=${[...this.planConfig.strategies].join(',')}`)
-    const mounted = `[compaction] mounted auto=${String(this.planConfig.auto)} strategies=${[...this.planConfig.strategies].join(',')} watermark=${String(this.planConfig.watermark.highWatermarkTokens)} stepDelta=${String(this.planConfig.watermark.stepDeltaTokens)} target=${String(this.planConfig.watermark.targetPostCompactTokens)} traceLog=${TRACE_LOG}`
+    const folding = this.planConfig.folding
+    const mounted = `[compaction] mounted auto=${String(this.planConfig.auto)} `
+      + `strategies=${[...this.planConfig.strategies].join(',')} `
+      + `watermark=${String(this.planConfig.watermark.highWatermarkTokens)} `
+      + `stepDelta=${String(this.planConfig.watermark.stepDeltaTokens)} `
+      + `target=${String(this.planConfig.watermark.targetPostCompactTokens)} `
+      + `pinRereads=${String(folding.pinRereads)} tailSteps=${String(folding.protectedTailSteps)} `
+      + `tailTokens=${String(folding.tailProtectTokens)} minFoldChars=${String(folding.minFoldChars)} `
+      + `minSavings=${String(folding.minSavingsChars)} maxCompactions=${String(folding.maxCompactions)} `
+      + `maxFoldsPerResource=${String(folding.maxFoldsPerResource)} traceLog=${TRACE_LOG}`
     console.log(mounted)
     this.ctx.logger.info(mounted)
     if (this.planConfig.auto) {
