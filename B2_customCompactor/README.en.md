@@ -182,20 +182,6 @@ more steps. It wins on long multi-step runs (`code-edit` 303 226 → 161 352,
 re-read (`needle-mid` 26 998 → 120 775). The deterministic bench still reports
 9/11 success with 87.2% token savings and the two attributed loss cases.
 
-## Acceptance checklist
-
-* [x] `apply` has no IO/clock/LLM; irrelevant events return the same reference (`test/`).
-* [x] Three strategy files are pure `(events, measurement, config) → CompressOp[]`.
-* [x] `summarize-range` delegates range selection; pairing checks use the official
-      `toolPairingBalancedBefore`/`After` exports.
-* [x] Execution runs through `compactSurfaceRegion` (`compaction/start`/`end` pairs).
-* [x] Resume replays fold the byte-identical plan (unit test).
-* [x] `metrics.ts` reports 4 metrics + the cache tradeoff explanation.
-* [x] ≥10 bench tasks including 2 harmful scenarios.
-* [x] ≥2 information-loss cases with attribution.
-* [x] `auto:false` / `auto:true` two-pass script (`bench/runner.mjs`).
-* [x] No new durable event types; `system/message` @ node 0 is never in range.
-
 ## Notes on the installed API (verified against dsh 0.2.2-rc.5)
 
 `@deepseek-ai/dsh-compaction-basic` exports only `BasicCompactionEngine` from its
